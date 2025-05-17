@@ -240,3 +240,29 @@ def mark_all_notifications_read(request):
 
 def notifications_view(request):
     return render(request, 'send/notifications.html')
+
+def inbox_view(request):
+    return render(request, 'send/inbox.html')
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def send_new_message(request):
+    content = request.data.get('content')
+    receiver_id = request.data.get('receiver_id')
+    if not content or not receiver_id:
+        return Response({'error': 'Content and receiver_id are required'}, status=400)
+    receiver = get_object_or_404(User, id=receiver_id)
+    message = Message.objects.create(
+        sender=request.user,
+        receiver=receiver,
+        content=content,
+        status=Message.PENDING
+    )
+    return Response({
+        'id': message.id,
+        'content': message.content,
+        'sender': message.sender.username,
+        'receiver': message.receiver.username,
+        'timestamp': message.timestamp,
+        'status': message.status
+    })

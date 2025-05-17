@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inbox - Penpal App</title>
+  <link href="https://fonts.cdnfonts.com/css/avenir-next-lt-pro" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      padding: 40px;
+      font-family: 'Avenir Next LT Pro', sans-serif;
+      background-color: #FFF7EC;
+      color: #0F0F0F;
+      font-size: 18px;
+      line-height: 1.6;
+    }
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 20px 40px;
+      background-color: #F0CEA0;
+      font-size: 24px;
+      font-weight: bold;
+      z-index: 10;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .main-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 100px;
+      margin-bottom: 40px;
+    }
+    .main-button {
+      background-color: #F0CEA0;
+      border: none;
+      padding: 15px 30px;
+      border-radius: 5px;
+      font-size: 18px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+    .main-button:hover {
+      background-color: #E8C08F;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      margin-top: 40px;
+      background: none;
+    }
+    .conversations-list {
+      margin-top: 20px;
+    }
+    .conversation-item {
+      border: 1px solid #ddd;
+      padding: 15px;
+      margin-bottom: 15px;
+      border-radius: 5px;
+      background-color: #fff;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .conversation-item:hover {
+      background-color: #f8f9fa;
+    }
+    .conversation-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .conversation-participant {
+      font-weight: bold;
+      color: #333;
+    }
+    .conversation-timestamp {
+      color: #666;
+      font-size: 0.9em;
+    }
+    .conversation-preview {
+      color: #666;
+      margin: 10px 0;
+      white-space: pre-wrap;
+    }
+    .no-messages {
+      text-align: center;
+      padding: 40px;
+      color: #666;
+      font-size: 1.2em;
+    }
+    .no-messages p {
+      margin-bottom: 20px;
+    }
+    .start-chat-button {
+      background-color: #F0CEA0;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 5px;
+      color: #333;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .start-chat-button:hover {
+      background-color: #E8C08F;
+    }
+    h2 {
+      text-align: center;
+      margin-top: 0;
+      font-size: 2em;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>Penpal</div>
+  </header>
+  <div class="main-buttons">
+    <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
+    <button class="main-button" onclick="location.href='/notifications/'">Notifications</button>
+    <button class="main-button" onclick="location.href='/letter/'">Write</button>
+  </div>
+  <div class="container">
+      <h2>Inbox</h2>
+      <div id="conversationsList" class="conversations-list">
+          <!-- Conversations will be populated here -->
+      </div>
+  </div>
+  <script>
+  function loadConversations() {
+      if (!window.loggedInUsername || !window.authToken) {
+          document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Please log in to see your conversations.</div>';
+          return;
+      }
+      fetch('/api/messages/accepted/', {
+          headers: {
+              'Authorization': 'Token ' + window.authToken
+          }
+      })
+      .then(response => response.json())
+      .then(conversations => {
+          const conversationsList = document.getElementById('conversationsList');
+          if (!conversations.length) {
+              conversationsList.innerHTML = `
+                  <div class="no-messages">
+                      <p>No conversations yet. Get talking to people!</p>
+                      <button class="start-chat-button" onclick="location.href='/letter/'">Write a Letter</button>
+                  </div>
+              `;
+              return;
+          }
+          // Group messages by conversation
+          const conversationMap = new Map();
+          conversations.forEach(message => {
+              const otherUser = message.is_sent ? message.receiver_username : message.sender_username;
+              if (!conversationMap.has(otherUser)) {
+                  conversationMap.set(otherUser, {
+                      messages: [],
+                      lastMessage: null
+                  });
+              }
+              conversationMap.get(otherUser).messages.push(message);
+              if (!conversationMap.get(otherUser).lastMessage || 
+                  new Date(message.timestamp) > new Date(conversationMap.get(otherUser).lastMessage.timestamp)) {
+                  conversationMap.get(otherUser).lastMessage = message;
+              }
+          });
+          // Convert to array and sort by last message timestamp
+          const sortedConversations = Array.from(conversationMap.entries())
+              .sort((a, b) => new Date(b[1].lastMessage.timestamp) - new Date(a[1].lastMessage.timestamp));
+          conversationsList.innerHTML = sortedConversations.map(([otherUser, data]) => `
+              <div class="conversation-item" onclick="openChat('${otherUser}', ${data.lastMessage.id})">
+                  <div class="conversation-header">
+                      <span class="conversation-participant">${otherUser}</span>
+                      <span class="conversation-timestamp">${new Date(data.lastMessage.timestamp).toLocaleString()}</span>
+                  </div>
+                  <div class="conversation-preview">${data.lastMessage.content}</div>
+              </div>
+          `).join('');
+      })
+      .catch(error => {
+          console.error('Error loading conversations:', error);
+          document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Error loading conversations. Please try again.</div>';
+      });
+  }
+  function openChat(partnerName, threadId) {
+      if (typeof window.openChat === 'function') {
+          window.openChat(partnerName, threadId);
+      } else {
+          console.error('Chat functionality not available');
+      }
+  }
+  document.addEventListener('DOMContentLoaded', loadConversations);
+  setInterval(loadConversations, 30000);
+  </script>
+</body>
+</html> 

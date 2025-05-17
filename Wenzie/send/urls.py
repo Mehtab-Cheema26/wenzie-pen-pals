@@ -6,6 +6,7 @@ router = DefaultRouter()
 router.register(r'messages', views.MessageViewSet, basename='message')
 
 urlpatterns = [
+    path('messages/send_new/', views.send_new_message, name='send-new-message'),
     path('', include(router.urls)),
     path('messages/unread/', views.get_unread_messages, name='unread-messages'),
     path('messages/sent/', views.get_sent_messages, name='sent-messages'),
@@ -18,6 +19,7 @@ urlpatterns = [
     path('messages/accepted/', views.get_accepted_messages, name='accepted-messages'),
     path('letter/', views.letter_view, name='letter'),
     path('notifications/', views.notifications_view, name='notifications'),
+    path('inbox/', views.inbox_view, name='inbox'),
     path('users/', views.get_users, name='get-users'),
     path('check-auth/', views.check_auth, name='check-auth'),
     path('notifications/<int:notification_id>/read/', views.mark_notification_read, name='mark-notification-read'),

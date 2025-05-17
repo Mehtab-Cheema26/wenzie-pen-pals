@@ -20,15 +20,20 @@ from rest_framework.authtoken.views import obtain_auth_token
 from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth import views as auth_views
 from . import views
+from django.views.generic import RedirectView
+from send import views as send_views
 
 urlpatterns = [
-    path('', views.home, name='home'),  # Homepage
+    path('', RedirectView.as_view(url='letter/'), name='home'),
     path('admin/', admin.site.urls),
     path('api/', include('send.urls')),
-    path('api-token-auth/', csrf_exempt(obtain_auth_token), name='api_token_auth'),
+    path('api-token-auth/', obtain_auth_token, name='api_token_auth'),
     
     # Authentication URLs
     path('login/', auth_views.LoginView.as_view(template_name='send/login.html'), name='login'),
     path('logout/', auth_views.LogoutView.as_view(next_page='home'), name='logout'),
     path('register/', views.register, name='register'),
+    path('inbox/', send_views.inbox_view, name='inbox'),
+    path('letter/', send_views.letter_view, name='letter'),
+    path('notifications/', send_views.notifications_view, name='notifications'),
 ]

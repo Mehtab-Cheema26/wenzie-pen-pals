@@ -1,27 +1,132 @@
-{% extends 'send/base.html' %}
-
-{% block content %}
-<div class="container">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card mt-5">
-                <div class="card-header">
-                    <h2 class="text-center">Login</h2>
-                </div>
-                <div class="card-body">
-                    <form method="post">
-                        {% csrf_token %}
-                        {{ form.as_p }}
-                        <div class="text-center">
-                            <button type="submit" class="btn btn-primary">Login</button>
-                        </div>
-                    </form>
-                    <div class="text-center mt-3">
-                        <p>Don't have an account? <a href="{% url 'register' %}">Register here</a></p>
-                    </div>
-                </div>
-            </div>
-        </div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - Penpal App</title>
+  <link href="https://fonts.cdnfonts.com/css/avenir-next-lt-pro" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      padding: 40px;
+      font-family: 'Avenir Next LT Pro', sans-serif;
+      background-color: #FFF7EC;
+      color: #0F0F0F;
+      font-size: 18px;
+      line-height: 1.6;
+    }
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 20px 40px;
+      background-color: #F0CEA0;
+      font-size: 24px;
+      font-weight: bold;
+      z-index: 10;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .main-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin-top: 100px;
+      margin-bottom: 40px;
+    }
+    .main-button {
+      background-color: #F0CEA0;
+      border: none;
+      padding: 15px 30px;
+      border-radius: 5px;
+      font-size: 18px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    }
+    .main-button:hover {
+      background-color: #E8C08F;
+    }
+    .login-container {
+      max-width: 400px;
+      margin: 160px auto 0 auto;
+      background-color: white;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      padding: 40px 30px 30px 30px;
+    }
+    .login-title {
+      text-align: center;
+      margin-bottom: 30px;
+      font-size: 28px;
+      font-weight: bold;
+    }
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .login-form label {
+      font-size: 16px;
+      color: #666;
+      margin-bottom: 5px;
+    }
+    .login-form input {
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      font-size: 16px;
+    }
+    .submit-button {
+      background-color: #F0CEA0;
+      border: none;
+      padding: 12px;
+      border-radius: 5px;
+      font-size: 18px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      margin-top: 10px;
+    }
+    .submit-button:hover {
+      background-color: #E8C08F;
+    }
+    .register-link {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 15px;
+      color: #666;
+    }
+    .register-link a {
+      color: #F0CEA0;
+      text-decoration: none;
+    }
+    .register-link a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>Penpal</div>
+  </header>
+  <div class="main-buttons">
+    <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
+    <button class="main-button" onclick="location.href='/notifications/'">Notifications</button>
+    <button class="main-button" onclick="location.href='/letter/'">Write</button>
+  </div>
+  <div class="login-container">
+    <div class="login-title">Login</div>
+    <form method="post" class="login-form">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit" class="submit-button">Login</button>
+    </form>
+    <div class="register-link">
+      Don't have an account? <a href="{% url 'register' %}">Register here</a>
     </div>
-</div>
-{% endblock %} 
+  </div>
+</body>
+</html> 
