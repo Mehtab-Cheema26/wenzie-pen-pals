@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Penpal App</title>
+  <link href="https://fonts.cdnfonts.com/css/avenir-next-lt-pro" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      padding: 40px;
+      font-family: 'Avenir Next LT Pro', sans-serif;
+      background-color: #FFF7EC; /* Seashell */
+      color: #0F0F0F; /* Smoky Black */
+      font-size: 18px;
+      line-height: 1.6;
+    }
+
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 20px 40px;
+      background-color: #F0CEA0; /* Deep Champagne */
+      font-size: 24px;
+      font-weight: bold;
+      z-index: 10;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    }
+
+    .typing-area {
+      margin-top: 100px;
+      max-width: 800px;
+      margin-left: auto;
+      margin-right: auto;
+      white-space: pre-wrap;
+      outline: none;
+      min-height: 200px;
+      padding: 10px;
+      position: relative;
+    }
+
+    .placeholder {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: #999;
+      opacity: 0.6;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    ::selection {
+      background-color: #F0CEA0;
+    }
+
+    .blinking-cursor::after {
+      content: '|';
+      animation: blink 1s step-start infinite;
+      margin-left: 2px;
+    }
+
+    .hide-cursor::after {
+      content: none;
+      animation: none;
+    }
+
+    @keyframes blink {
+      50% {
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    Penpal
+  </header>
+  <div class="typing-area blinking-cursor" contenteditable="true" id="editor">
+    <div class="placeholder" id="placeholder">Start typing your letter here...</div>
+  </div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const placeholder = document.getElementById('placeholder');
+
+    function updatePlaceholder() {
+      console.log("Editor content:", editor.innerText);
+      if (editor.innerText.trim() !== '') {
+        console.log("Hiding placeholder and cursor");
+        placeholder.style.display = 'none';
+        editor.classList.add('hide-cursor');
+      } else {
+        console.log("Showing placeholder and cursor");
+        placeholder.style.display = 'block';
+        editor.classList.remove('hide-cursor');
+      }
+    }
+
+    editor.addEventListener('input', () => {
+      console.log("Input event triggered");
+      updatePlaceholder();
+    });
+
+    editor.addEventListener('click', () => {
+      console.log("Click event triggered");
+      updatePlaceholder();
+    });
+
+    window.addEventListener('load', () => {
+      console.log("Window loaded");
+      updatePlaceholder();
+    });
+  </script>
+</body>
+</html> 

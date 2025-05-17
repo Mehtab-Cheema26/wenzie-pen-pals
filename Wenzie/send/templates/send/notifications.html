@@ -1,0 +1,128 @@
+{% extends 'send/base.html' %}
+
+{% block content %}
+<div class="container">
+    <div class="row">
+        <div class="col-md-12">
+            <h2>New Letters</h2>
+            <div id="newLetters" class="message-list">
+                <!-- New letters will be populated here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function loadNewLetters() {
+    fetch('/api/messages/')
+        .then(response => response.json())
+        .then(messages => {
+            const newLettersDiv = document.getElementById('newLetters');
+            newLettersDiv.innerHTML = messages.map(message => `
+                <div class="message-item">
+                    <div class="message-header">
+                        <strong>From: ${message.sender_username}</strong>
+                        <span class="timestamp">${new Date(message.timestamp).toLocaleString()}</span>
+                    </div>
+                    <div class="message-content">${message.content}</div>
+                    <div class="message-actions">
+                        <button onclick="acceptMessage(${message.id})" class="btn btn-success">Accept</button>
+                        <button onclick="declineMessage(${message.id})" class="btn btn-danger">Decline</button>
+                    </div>
+                </div>
+            `).join('');
+        });
+}
+
+function acceptMessage(messageId) {
+    fetch(`/api/messages/${messageId}/accept/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'message accepted') {
+            loadNewLetters();
+        }
+    });
+}
+
+function declineMessage(messageId) {
+    fetch(`/api/messages/${messageId}/decline/`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.status === 'message declined') {
+            loadNewLetters();
+        }
+    });
+}
+
+// Load new letters when page loads
+document.addEventListener('DOMContentLoaded', loadNewLetters);
+
+// Refresh new letters every 30 seconds
+setInterval(loadNewLetters, 30000);
+</script>
+
+<style>
+.message-list {
+    margin-top: 20px;
+}
+
+.message-item {
+    border: 1px solid #ddd;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 5px;
+    background-color: #fff;
+}
+
+.message-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.timestamp {
+    color: #666;
+    font-size: 0.9em;
+}
+
+.message-content {
+    margin: 10px 0;
+    white-space: pre-wrap;
+}
+
+.message-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.btn {
+    padding: 5px 15px;
+    border: none;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.btn-success {
+    background-color: #28a745;
+    color: white;
+}
+
+.btn-danger {
+    background-color: #dc3545;
+    color: white;
+}
+</style>
+{% endblock %} 
