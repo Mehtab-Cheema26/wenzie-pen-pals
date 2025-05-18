@@ -542,9 +542,7 @@
       });
     }
 
-    let chatSocket = null;
     let currentChatPartner = null;
-    let currentThreadId = null;
 
     function openChat(partnerName) {
       currentChatPartner = partnerName;
@@ -568,49 +566,12 @@
           chatMessages.appendChild(messageDiv);
         });
         chatMessages.scrollTop = chatMessages.scrollHeight;
-
-        // Initialize WebSocket connection after loading history
-        if (chatSocket) {
-          chatSocket.close();
-        }
-        
-        const ws_scheme = window.location.protocol === "https:" ? "wss" : "ws";
-        chatSocket = new WebSocket(
-          `${ws_scheme}://${window.location.host}/ws/chat/${messages[0]?.id || 'new'}/`
-        );
-
-        chatSocket.onopen = function(e) {
-          console.log('WebSocket connection established');
-        };
-
-        chatSocket.onmessage = function(e) {
-          const data = JSON.parse(e.data);
-          const chatMessages = document.getElementById('chatMessages');
-          const messageDiv = document.createElement('div');
-          messageDiv.className = `message ${data.sender_id === window.loggedInUsername ? 'sent' : 'received'}`;
-          messageDiv.textContent = data.message;
-          chatMessages.appendChild(messageDiv);
-          chatMessages.scrollTop = chatMessages.scrollHeight;
-        };
-
-        chatSocket.onclose = function(e) {
-          console.error('Chat socket closed unexpectedly');
-        };
-
-        chatSocket.onerror = function(e) {
-          console.error('WebSocket error:', e);
-        };
       });
     }
 
     function closeChat() {
       document.getElementById('chatModal').style.display = 'none';
-      if (chatSocket) {
-        chatSocket.close();
-        chatSocket = null;
-      }
       currentChatPartner = null;
-      currentThreadId = null;
     }
 
     function sendChatMessage() {
@@ -618,19 +579,7 @@
       const message = input.value.trim();
       
       if (message && currentChatPartner) {
-        // Send message through WebSocket
-        if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
-          chatSocket.send(JSON.stringify({
-            'message': message,
-            'sender_id': window.loggedInUsername,
-            'receiver_id': window.usersByUsername[currentChatPartner]
-          }));
-        } else {
-          console.error('WebSocket is not connected');
-          return;
-        }
-
-        // Also save message through REST API for persistence
+        // Save message through REST API
         fetch('/api/messages/send_chat/', {
           method: 'POST',
           headers: {
@@ -644,14 +593,21 @@
           })
         })
         .then(response => {
-          if (!response.ok) throw new Error('Failed to save message');
+          if (!response.ok) throw new Error('Failed to send message');
           return response.json();
         })
         .then(data => {
           input.value = '';
+          // Add the new message to the chat window
+          const chatMessages = document.getElementById('chatMessages');
+          const messageDiv = document.createElement('div');
+          messageDiv.className = 'message sent';
+          messageDiv.textContent = message;
+          chatMessages.appendChild(messageDiv);
+          chatMessages.scrollTop = chatMessages.scrollHeight;
         })
         .catch(error => {
-          console.error('Error saving message:', error);
+          alert('Error sending message: ' + error.message);
         });
       }
     }
