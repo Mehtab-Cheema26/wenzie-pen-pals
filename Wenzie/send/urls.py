@@ -7,7 +7,6 @@ router.register(r'messages', views.MessageViewSet, basename='message')
 
 urlpatterns = [
     path('messages/send_new/', views.send_new_message, name='send-new-message'),
-    path('', include(router.urls)),
     path('messages/unread/', views.get_unread_messages, name='unread-messages'),
     path('messages/sent/', views.get_sent_messages, name='sent-messages'),
     path('messages/<int:message_id>/mark-read/', views.mark_message_as_read, name='mark-message-read'),
@@ -24,4 +23,6 @@ urlpatterns = [
     path('check-auth/', views.check_auth, name='check-auth'),
     path('notifications/<int:notification_id>/read/', views.mark_notification_read, name='mark-notification-read'),
     path('notifications/read-all/', views.mark_all_notifications_read, name='mark-all-notifications-read'),
+    path('messages/chatlog/<str:username>/', views.get_chatlog_with_user, name='chatlog-with-user'),
+    path('', include(router.urls)),
 ] 

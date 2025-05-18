@@ -104,10 +104,8 @@ def get_accepted_messages(request):
         messages = Message.objects.filter(
             Q(sender=request.user) | Q(receiver=request.user),
             status=Message.ACCEPTED
-        ).order_by('-timestamp')
-        
+        ).select_related('sender', 'receiver').order_by('-timestamp')[:20]
         logger.info(f"Found {messages.count()} accepted messages")
-        
         messages_data = []
         for message in messages:
             message_data = {
@@ -122,7 +120,6 @@ def get_accepted_messages(request):
             }
             messages_data.append(message_data)
             logger.debug(f"Message data: {message_data}")
-        
         logger.info(f"Returning {len(messages_data)} messages")
         return Response(messages_data)
     except Exception as e:
@@ -266,3 +263,29 @@ def send_new_message(request):
         'timestamp': message.timestamp,
         'status': message.status
     })
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def get_chatlog_with_user(request, username):
+    try:
+        other_user = User.objects.get(username=username)
+        messages = Message.objects.filter(
+            (
+                Q(sender=request.user, receiver=other_user) |
+                Q(sender=other_user, receiver=request.user)
+            ),
+            status=Message.ACCEPTED
+        ).select_related('sender', 'receiver').order_by('timestamp')
+        messages_data = []
+        for msg in messages:
+            messages_data.append({
+                'id': msg.id,
+                'content': msg.content,
+                'timestamp': msg.timestamp,
+                'sender': msg.sender.username,
+                'receiver': msg.receiver.username,
+                'is_sent': msg.sender == request.user
+            })
+        return Response(messages_data)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)

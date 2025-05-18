@@ -646,6 +646,10 @@
             const newCount = Math.max(0, currentCount - 1);
             document.getElementById('notificationBadge').textContent = newCount;
             document.getElementById('notificationBadge').style.display = newCount > 0 ? 'block' : 'none';
+            // Auto-refresh inbox if function exists
+            if (typeof window.loadConversations === 'function') {
+              window.loadConversations();
+            }
           });
         });
       } else if (action === 'reject') {
@@ -814,6 +818,37 @@
       }
       return cookieValue;
     }
+
+    // Try to auto-login if token is in cookie
+    window.addEventListener('DOMContentLoaded', () => {
+      const match = document.cookie.match(/auth_token=([^;]+)/);
+      if (match) {
+        window.authToken = match[1];
+        // Optionally, fetch username from backend
+        fetch('/api/check-auth/', {
+          headers: { 'Authorization': 'Token ' + window.authToken }
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data.is_authenticated) {
+            window.loggedInUsername = data.username;
+            usernameDisplay.textContent = data.username;
+            userSection.style.display = 'flex';
+            loginButton.style.display = 'none';
+          } else {
+            userSection.style.display = 'none';
+            loginButton.style.display = 'block';
+          }
+        })
+        .catch(() => {
+          userSection.style.display = 'none';
+          loginButton.style.display = 'block';
+        });
+      } else {
+        userSection.style.display = 'none';
+        loginButton.style.display = 'block';
+      }
+    });
 
     function sendLetter() {
       if (!window.loggedInUsername || !window.authToken) {

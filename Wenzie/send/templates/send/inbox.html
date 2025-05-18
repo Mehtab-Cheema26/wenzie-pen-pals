@@ -30,6 +30,27 @@
       justify-content: space-between;
       align-items: center;
     }
+    .user-section {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+    .user-greeting {
+      font-size: 16px;
+      color: #0F0F0F;
+    }
+    .login-button, .logout-button {
+      background-color: #FFF7EC;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 5px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .login-button:hover, .logout-button:hover {
+      background-color: #E8C08F;
+    }
     .main-buttons {
       display: flex;
       justify-content: center;
@@ -116,11 +137,90 @@
       font-size: 2em;
       font-weight: bold;
     }
+    /* Modal styles */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+    }
+    .modal-content {
+      position: relative;
+      background-color: #FFF7EC;
+      margin: 15% auto;
+      padding: 30px;
+      width: 300px;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    .close-button {
+      position: absolute;
+      right: 20px;
+      top: 15px;
+      font-size: 24px;
+      cursor: pointer;
+      color: #666;
+    }
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .form-group label {
+      font-size: 14px;
+      color: #666;
+    }
+    .form-group input {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      font-size: 16px;
+    }
+    .submit-button {
+      background-color: #F0CEA0;
+      border: none;
+      padding: 10px;
+      border-radius: 5px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      margin-top: 10px;
+    }
+    .submit-button:hover {
+      background-color: #E8C08F;
+    }
+    .register-link {
+      text-align: center;
+      margin-top: 15px;
+      font-size: 14px;
+      color: #666;
+    }
+    .register-link a {
+      color: #F0CEA0;
+      text-decoration: none;
+    }
+    .register-link a:hover {
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
   <header>
     <div>Penpal</div>
+    <div id="userSection" class="user-section" style="display: none;">
+      <span class="user-greeting">Welcome, <span id="usernameDisplay"></span>!</span>
+      <button class="logout-button" onclick="handleLogout()">Logout</button>
+    </div>
+    <button id="loginButton" class="login-button" onclick="openLoginModal()">Login</button>
   </header>
   <div class="main-buttons">
     <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
@@ -133,72 +233,291 @@
           <!-- Conversations will be populated here -->
       </div>
   </div>
+  <!-- Login Modal -->
+  <div id="loginModal" class="modal">
+    <div class="modal-content">
+      <span class="close-button" onclick="closeLoginModal()">&times;</span>
+      <h2 style="margin-top: 0; margin-bottom: 20px;">Login</h2>
+      <form class="login-form" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required>
+        </div>
+        <button type="submit" class="submit-button">Login</button>
+      </form>
+      <div class="register-link">
+        Don't have an account? <a href="#" onclick="showRegister()">Register</a>
+      </div>
+    </div>
+  </div>
   <script>
-  function loadConversations() {
+    // Login modal and user state logic (copied from letter.html)
+    const modal = document.getElementById('loginModal');
+    const userSection = document.getElementById('userSection');
+    const loginButton = document.getElementById('loginButton');
+    const usernameDisplay = document.getElementById('usernameDisplay');
+
+    function openLoginModal() {
+      modal.style.display = 'block';
+    }
+
+    function closeLoginModal() {
+      modal.style.display = 'none';
+    }
+
+    function handleLogin(event) {
+      event.preventDefault();
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+
+      fetch('/api-token-auth/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ username, password })
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.token) {
+          // Login successful
+          window.loggedInUsername = username;
+          window.authToken = data.token;
+          usernameDisplay.textContent = username;
+          userSection.style.display = 'flex';
+          loginButton.style.display = 'none';
+          closeLoginModal();
+          document.cookie = `auth_token=${data.token}; path=/`;
+          loadConversations(); // Refresh inbox after login
+        } else {
+          // Login failed
+          alert('Login failed: ' + (data.non_field_errors ? data.non_field_errors.join(' ') : 'Invalid credentials'));
+        }
+      })
+      .catch(() => {
+        alert('Login failed: Network error');
+      });
+    }
+
+    function handleLogout() {
+      // Here you would typically make an API call to your backend
+      userSection.style.display = 'none';
+      loginButton.style.display = 'block';
+      document.getElementById('username').value = '';
+      document.getElementById('password').value = '';
+      window.loggedInUsername = null;
+      window.authToken = null;
+      loadConversations(); // Refresh inbox after logout
+    }
+
+    function showRegister() {
+      // Here you would typically redirect to a registration page
+      alert('Registration page coming soon!');
+    }
+
+    // Close modal when clicking outside
+    window.onclick = function(event) {
+      if (event.target == modal) {
+        closeLoginModal();
+      }
+    }
+
+    // Helper to get CSRF token from cookie
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, name.length + 1) === (name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
+    }
+
+    // Try to auto-login if token is in cookie
+    window.addEventListener('DOMContentLoaded', () => {
+      const match = document.cookie.match(/auth_token=([^;]+)/);
+      if (match) {
+        window.authToken = match[1];
+        // Optionally, fetch username from backend
+        fetch('/api/check-auth/', {
+          headers: { 'Authorization': 'Token ' + window.authToken }
+        })
+        .then(res => res.json())
+        .then(data => {
+          if (data.is_authenticated) {
+            window.loggedInUsername = data.username;
+            usernameDisplay.textContent = data.username;
+            userSection.style.display = 'flex';
+            loginButton.style.display = 'none';
+          } else {
+            userSection.style.display = 'none';
+            loginButton.style.display = 'block';
+          }
+        })
+        .catch(() => {
+          userSection.style.display = 'none';
+          loginButton.style.display = 'block';
+        });
+      } else {
+        userSection.style.display = 'none';
+        loginButton.style.display = 'block';
+      }
+    });
+
+    // Inbox JS
+    function loadConversations() {
       if (!window.loggedInUsername || !window.authToken) {
-          document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Please log in to see your conversations.</div>';
-          return;
+        document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Please log in to see your conversations.</div>';
+        return;
       }
       fetch('/api/messages/accepted/', {
-          headers: {
-              'Authorization': 'Token ' + window.authToken
-          }
+        headers: {
+          'Authorization': 'Token ' + window.authToken
+        }
       })
       .then(response => response.json())
       .then(conversations => {
-          const conversationsList = document.getElementById('conversationsList');
-          if (!conversations.length) {
-              conversationsList.innerHTML = `
-                  <div class="no-messages">
-                      <p>No conversations yet. Get talking to people!</p>
-                      <button class="start-chat-button" onclick="location.href='/letter/'">Write a Letter</button>
-                  </div>
-              `;
-              return;
+        console.log('Fetched conversations:', conversations); // DEBUG LOG
+        const conversationsList = document.getElementById('conversationsList');
+        if (!conversations.length) {
+          conversationsList.innerHTML = `
+            <div class="no-messages">
+              <p>No conversations yet. Get talking to people!</p>
+              <button class="start-chat-button" onclick="location.href='/letter/'">Write a Letter</button>
+            </div>
+          `;
+          return;
+        }
+        // Group messages by conversation
+        const conversationMap = new Map();
+        conversations.forEach(message => {
+          const otherUser = message.is_sent ? message.receiver_username : message.sender_username;
+          if (!conversationMap.has(otherUser)) {
+            conversationMap.set(otherUser, {
+              messages: [],
+              lastMessage: null
+            });
           }
-          // Group messages by conversation
-          const conversationMap = new Map();
-          conversations.forEach(message => {
-              const otherUser = message.is_sent ? message.receiver_username : message.sender_username;
-              if (!conversationMap.has(otherUser)) {
-                  conversationMap.set(otherUser, {
-                      messages: [],
-                      lastMessage: null
-                  });
-              }
-              conversationMap.get(otherUser).messages.push(message);
-              if (!conversationMap.get(otherUser).lastMessage || 
-                  new Date(message.timestamp) > new Date(conversationMap.get(otherUser).lastMessage.timestamp)) {
-                  conversationMap.get(otherUser).lastMessage = message;
-              }
-          });
-          // Convert to array and sort by last message timestamp
-          const sortedConversations = Array.from(conversationMap.entries())
-              .sort((a, b) => new Date(b[1].lastMessage.timestamp) - new Date(a[1].lastMessage.timestamp));
-          conversationsList.innerHTML = sortedConversations.map(([otherUser, data]) => `
-              <div class="conversation-item" onclick="openChat('${otherUser}', ${data.lastMessage.id})">
-                  <div class="conversation-header">
-                      <span class="conversation-participant">${otherUser}</span>
-                      <span class="conversation-timestamp">${new Date(data.lastMessage.timestamp).toLocaleString()}</span>
-                  </div>
-                  <div class="conversation-preview">${data.lastMessage.content}</div>
-              </div>
-          `).join('');
+          conversationMap.get(otherUser).messages.push(message);
+          if (!conversationMap.get(otherUser).lastMessage || 
+              new Date(message.timestamp) > new Date(conversationMap.get(otherUser).lastMessage.timestamp)) {
+            conversationMap.get(otherUser).lastMessage = message;
+          }
+        });
+        // Convert to array and sort by last message timestamp
+        const sortedConversations = Array.from(conversationMap.entries())
+          .sort((a, b) => new Date(b[1].lastMessage.timestamp) - new Date(a[1].lastMessage.timestamp));
+        conversationsList.innerHTML = sortedConversations.map(([otherUser, data]) => `
+          <div class="conversation-item" onclick="openChat('${otherUser}', ${data.lastMessage.id})">
+            <div class="conversation-header">
+              <span class="conversation-participant">${otherUser}</span>
+              <span class="conversation-timestamp">${new Date(data.lastMessage.timestamp).toLocaleString()}</span>
+            </div>
+            <div class="conversation-preview">${data.lastMessage.content}</div>
+          </div>
+        `).join('');
       })
       .catch(error => {
-          console.error('Error loading conversations:', error);
-          document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Error loading conversations. Please try again.</div>';
+        console.error('Error loading conversations:', error);
+        document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Error loading conversations. Please try again.</div>';
       });
-  }
-  function openChat(partnerName, threadId) {
-      if (typeof window.openChat === 'function') {
-          window.openChat(partnerName, threadId);
-      } else {
-          console.error('Chat functionality not available');
+    }
+    function openChat(partnerName, threadId) {
+      // Fetch the full chatlog with the user
+      fetch(`/api/messages/chatlog/${partnerName}/`, {
+        headers: {
+          'Authorization': 'Token ' + window.authToken
+        }
+      })
+      .then(response => response.json())
+      .then(messages => {
+        console.log('Chatlog messages:', messages); // DEBUG LOG
+        // Open chat modal and display messages
+        document.getElementById('chatModal').style.display = 'block';
+        document.getElementById('chatPartnerName').querySelector('span').textContent = partnerName;
+        const chatMessages = document.getElementById('chatMessages');
+        chatMessages.innerHTML = '';
+        messages.forEach(message => {
+          const messageDiv = document.createElement('div');
+          messageDiv.className = `message ${message.is_sent ? 'sent' : 'received'}`;
+          messageDiv.textContent = message.content;
+          chatMessages.appendChild(messageDiv);
+        });
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+        // Set current chat partner for sending messages
+        window.currentChatPartner = partnerName;
+      });
+    }
+    setInterval(loadConversations, 30000);
+
+    // Add chat modal send logic
+    function sendChatMessage() {
+      const input = document.getElementById('chatInput');
+      const message = input.value.trim();
+      if (message && window.currentChatPartner) {
+        // Send message to the current chat partner
+        fetch('/api/messages/send_new/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken'),
+            'Authorization': 'Token ' + window.authToken
+          },
+          body: JSON.stringify({
+            'receiver_id': window.usersByUsername[window.currentChatPartner],
+            'content': message
+          })
+        })
+        .then(response => {
+          if (!response.ok) throw new Error('Failed to send message');
+          return response.json();
+        })
+        .then(() => {
+          input.value = '';
+          // Refresh chatlog
+          openChat(window.currentChatPartner);
+        })
+        .catch(error => {
+          alert('Error sending message: ' + error.message);
+        });
       }
-  }
-  document.addEventListener('DOMContentLoaded', loadConversations);
-  setInterval(loadConversations, 30000);
+    }
+    // Helper to map usernames to user IDs for sending messages
+    window.usersByUsername = {};
+    function fetchUsersForChat() {
+      fetch('/api/users/', {
+        headers: {
+          'Authorization': 'Token ' + window.authToken
+        }
+      })
+      .then(response => response.json())
+      .then(users => {
+        users.forEach(user => {
+          window.usersByUsername[user.username] = user.id;
+        });
+      });
+    }
+    // Fetch users on page load
+    window.addEventListener('DOMContentLoaded', fetchUsersForChat);
+    // Attach sendChatMessage to chat send button
+    document.querySelector('.chat-send-button').onclick = sendChatMessage;
+    // Also handle Enter key in chat input
+    document.getElementById('chatInput').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
   </script>
 </body>
 </html> 
