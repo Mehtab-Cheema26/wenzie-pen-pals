@@ -7,6 +7,7 @@ router.register(r'messages', views.MessageViewSet, basename='message')
 
 urlpatterns = [
     path('messages/send_new/', views.send_new_message, name='send-new-message'),
+    path('messages/send_chat/', views.send_chat_message, name='send-chat-message'),
     path('messages/unread/', views.get_unread_messages, name='unread-messages'),
     path('messages/sent/', views.get_sent_messages, name='sent-messages'),
     path('messages/<int:message_id>/mark-read/', views.mark_message_as_read, name='mark-message-read'),

@@ -211,6 +211,122 @@
     .register-link a:hover {
       text-decoration: underline;
     }
+    /* Chat Modal Styles */
+    .chat-modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+    }
+    .chat-content {
+      position: relative;
+      background-color: #FFF7EC;
+      margin: 5% auto;
+      padding: 20px;
+      width: 80%;
+      max-width: 800px;
+      height: 80%;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      display: flex;
+      flex-direction: column;
+    }
+    .chat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 15px;
+      border-bottom: 1px solid #ddd;
+    }
+    .chat-messages {
+      flex-grow: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .message {
+      max-width: 70%;
+      padding: 10px 15px;
+      border-radius: 15px;
+      margin: 5px 0;
+      word-wrap: break-word;
+    }
+    .message.sent {
+      background-color: #F0CEA0;
+      align-self: flex-end;
+      border-bottom-right-radius: 5px;
+    }
+    .message.received {
+      background-color: #E8E8E8;
+      align-self: flex-start;
+      border-bottom-left-radius: 5px;
+    }
+    .chat-input-container {
+      display: flex;
+      gap: 10px;
+      padding: 15px;
+      border-top: 1px solid #ddd;
+    }
+    .chat-input {
+      flex-grow: 1;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+      resize: none;
+      font-family: inherit;
+      font-size: 16px;
+    }
+    .chat-send-button {
+      padding: 10px 20px;
+      background-color: #F0CEA0;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .chat-send-button:hover {
+      background-color: #E8C08F;
+    }
+    /* Add new styles for users list */
+    .users-list {
+      margin-top: 20px;
+    }
+    .user-item {
+      border: 1px solid #ddd;
+      padding: 15px;
+      margin-bottom: 15px;
+      border-radius: 5px;
+      background-color: #fff;
+      cursor: pointer;
+      transition: background-color 0.3s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .user-item:hover {
+      background-color: #f8f9fa;
+    }
+    .user-name {
+      font-weight: bold;
+      color: #333;
+    }
+    .chat-button {
+      background-color: #F0CEA0;
+      border: none;
+      padding: 8px 15px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .chat-button:hover {
+      background-color: #E8C08F;
+    }
   </style>
 </head>
 <body>
@@ -228,9 +344,9 @@
     <button class="main-button" onclick="location.href='/letter/'">Write</button>
   </div>
   <div class="container">
-      <h2>Inbox</h2>
-      <div id="conversationsList" class="conversations-list">
-          <!-- Conversations will be populated here -->
+      <h2>Users</h2>
+      <div id="usersList" class="users-list">
+          <!-- Users will be populated here -->
       </div>
   </div>
   <!-- Login Modal -->
@@ -251,6 +367,22 @@
       </form>
       <div class="register-link">
         Don't have an account? <a href="#" onclick="showRegister()">Register</a>
+      </div>
+    </div>
+  </div>
+  <!-- Chat Modal -->
+  <div id="chatModal" class="chat-modal">
+    <div class="chat-content">
+      <div class="chat-header">
+        <h2 id="chatPartnerName">Chat with <span></span></h2>
+        <span class="close-button" onclick="closeChat()">&times;</span>
+      </div>
+      <div id="chatMessages" class="chat-messages">
+        <!-- Messages will be populated here -->
+      </div>
+      <div class="chat-input-container">
+        <textarea id="chatInput" class="chat-input" placeholder="Type your message..." rows="1"></textarea>
+        <button class="chat-send-button" onclick="sendChatMessage()">Send</button>
       </div>
     </div>
   </div>
@@ -285,7 +417,6 @@
       .then(response => response.json())
       .then(data => {
         if (data.token) {
-          // Login successful
           window.loggedInUsername = username;
           window.authToken = data.token;
           usernameDisplay.textContent = username;
@@ -293,9 +424,9 @@
           loginButton.style.display = 'none';
           closeLoginModal();
           document.cookie = `auth_token=${data.token}; path=/`;
-          loadConversations(); // Refresh inbox after login
+          loadUsers(); // Load users after successful login
+          fetchUsersForChat(); // Fetch user IDs for chat
         } else {
-          // Login failed
           alert('Login failed: ' + (data.non_field_errors ? data.non_field_errors.join(' ') : 'Invalid credentials'));
         }
       })
@@ -305,14 +436,13 @@
     }
 
     function handleLogout() {
-      // Here you would typically make an API call to your backend
       userSection.style.display = 'none';
       loginButton.style.display = 'block';
       document.getElementById('username').value = '';
       document.getElementById('password').value = '';
       window.loggedInUsername = null;
       window.authToken = null;
-      loadConversations(); // Refresh inbox after logout
+      loadUsers(); // Refresh users list after logout
     }
 
     function showRegister() {
@@ -348,7 +478,6 @@
       const match = document.cookie.match(/auth_token=([^;]+)/);
       if (match) {
         window.authToken = match[1];
-        // Optionally, fetch username from backend
         fetch('/api/check-auth/', {
           headers: { 'Authorization': 'Token ' + window.authToken }
         })
@@ -359,6 +488,8 @@
             usernameDisplay.textContent = data.username;
             userSection.style.display = 'flex';
             loginButton.style.display = 'none';
+            loadUsers(); // Load users after successful login
+            fetchUsersForChat(); // Fetch user IDs for chat
           } else {
             userSection.style.display = 'none';
             loginButton.style.display = 'block';
@@ -374,66 +505,54 @@
       }
     });
 
-    // Inbox JS
-    function loadConversations() {
+    // Replace loadConversations with loadUsers
+    function loadUsers() {
       if (!window.loggedInUsername || !window.authToken) {
-        document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Please log in to see your conversations.</div>';
+        document.getElementById('usersList').innerHTML = '<div class="no-messages">Please log in to see users.</div>';
         return;
       }
-      fetch('/api/messages/accepted/', {
+      fetch('/api/users/', {
         headers: {
           'Authorization': 'Token ' + window.authToken
         }
       })
       .then(response => response.json())
-      .then(conversations => {
-        console.log('Fetched conversations:', conversations); // DEBUG LOG
-        const conversationsList = document.getElementById('conversationsList');
-        if (!conversations.length) {
-          conversationsList.innerHTML = `
+      .then(users => {
+        const usersList = document.getElementById('usersList');
+        if (!users.length) {
+          usersList.innerHTML = `
             <div class="no-messages">
-              <p>No conversations yet. Get talking to people!</p>
-              <button class="start-chat-button" onclick="location.href='/letter/'">Write a Letter</button>
+              <p>No users found.</p>
             </div>
           `;
           return;
         }
-        // Group messages by conversation
-        const conversationMap = new Map();
-        conversations.forEach(message => {
-          const otherUser = message.is_sent ? message.receiver_username : message.sender_username;
-          if (!conversationMap.has(otherUser)) {
-            conversationMap.set(otherUser, {
-              messages: [],
-              lastMessage: null
-            });
-          }
-          conversationMap.get(otherUser).messages.push(message);
-          if (!conversationMap.get(otherUser).lastMessage || 
-              new Date(message.timestamp) > new Date(conversationMap.get(otherUser).lastMessage.timestamp)) {
-            conversationMap.get(otherUser).lastMessage = message;
-          }
-        });
-        // Convert to array and sort by last message timestamp
-        const sortedConversations = Array.from(conversationMap.entries())
-          .sort((a, b) => new Date(b[1].lastMessage.timestamp) - new Date(a[1].lastMessage.timestamp));
-        conversationsList.innerHTML = sortedConversations.map(([otherUser, data]) => `
-          <div class="conversation-item" onclick="openChat('${otherUser}', ${data.lastMessage.id})">
-            <div class="conversation-header">
-              <span class="conversation-participant">${otherUser}</span>
-              <span class="conversation-timestamp">${new Date(data.lastMessage.timestamp).toLocaleString()}</span>
-            </div>
-            <div class="conversation-preview">${data.lastMessage.content}</div>
+        // Filter out current user and create user list
+        const filteredUsers = users.filter(user => user.username !== window.loggedInUsername);
+        usersList.innerHTML = filteredUsers.map(user => `
+          <div class="user-item">
+            <span class="user-name">${user.username}</span>
+            <button class="chat-button" onclick="openChat('${user.username}')">Chat</button>
           </div>
         `).join('');
       })
       .catch(error => {
-        console.error('Error loading conversations:', error);
-        document.getElementById('conversationsList').innerHTML = '<div class="no-messages">Error loading conversations. Please try again.</div>';
+        console.error('Error loading users:', error);
+        document.getElementById('usersList').innerHTML = '<div class="no-messages">Error loading users. Please try again.</div>';
       });
     }
-    function openChat(partnerName, threadId) {
-      // Fetch the full chatlog with the user
+
+    let chatSocket = null;
+    let currentChatPartner = null;
+    let currentThreadId = null;
+
+    function openChat(partnerName) {
+      currentChatPartner = partnerName;
+      document.getElementById('chatPartnerName').querySelector('span').textContent = partnerName;
+      document.getElementById('chatModal').style.display = 'block';
+      document.getElementById('chatMessages').innerHTML = '';
+      
+      // Load chat history
       fetch(`/api/messages/chatlog/${partnerName}/`, {
         headers: {
           'Authorization': 'Token ' + window.authToken
@@ -441,12 +560,7 @@
       })
       .then(response => response.json())
       .then(messages => {
-        console.log('Chatlog messages:', messages); // DEBUG LOG
-        // Open chat modal and display messages
-        document.getElementById('chatModal').style.display = 'block';
-        document.getElementById('chatPartnerName').querySelector('span').textContent = partnerName;
         const chatMessages = document.getElementById('chatMessages');
-        chatMessages.innerHTML = '';
         messages.forEach(message => {
           const messageDiv = document.createElement('div');
           messageDiv.className = `message ${message.is_sent ? 'sent' : 'received'}`;
@@ -454,19 +568,70 @@
           chatMessages.appendChild(messageDiv);
         });
         chatMessages.scrollTop = chatMessages.scrollHeight;
-        // Set current chat partner for sending messages
-        window.currentChatPartner = partnerName;
+
+        // Initialize WebSocket connection after loading history
+        if (chatSocket) {
+          chatSocket.close();
+        }
+        
+        const ws_scheme = window.location.protocol === "https:" ? "wss" : "ws";
+        chatSocket = new WebSocket(
+          `${ws_scheme}://${window.location.host}/ws/chat/${messages[0]?.id || 'new'}/`
+        );
+
+        chatSocket.onopen = function(e) {
+          console.log('WebSocket connection established');
+        };
+
+        chatSocket.onmessage = function(e) {
+          const data = JSON.parse(e.data);
+          const chatMessages = document.getElementById('chatMessages');
+          const messageDiv = document.createElement('div');
+          messageDiv.className = `message ${data.sender_id === window.loggedInUsername ? 'sent' : 'received'}`;
+          messageDiv.textContent = data.message;
+          chatMessages.appendChild(messageDiv);
+          chatMessages.scrollTop = chatMessages.scrollHeight;
+        };
+
+        chatSocket.onclose = function(e) {
+          console.error('Chat socket closed unexpectedly');
+        };
+
+        chatSocket.onerror = function(e) {
+          console.error('WebSocket error:', e);
+        };
       });
     }
-    setInterval(loadConversations, 30000);
 
-    // Add chat modal send logic
+    function closeChat() {
+      document.getElementById('chatModal').style.display = 'none';
+      if (chatSocket) {
+        chatSocket.close();
+        chatSocket = null;
+      }
+      currentChatPartner = null;
+      currentThreadId = null;
+    }
+
     function sendChatMessage() {
       const input = document.getElementById('chatInput');
       const message = input.value.trim();
-      if (message && window.currentChatPartner) {
-        // Send message to the current chat partner
-        fetch('/api/messages/send_new/', {
+      
+      if (message && currentChatPartner) {
+        // Send message through WebSocket
+        if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
+          chatSocket.send(JSON.stringify({
+            'message': message,
+            'sender_id': window.loggedInUsername,
+            'receiver_id': window.usersByUsername[currentChatPartner]
+          }));
+        } else {
+          console.error('WebSocket is not connected');
+          return;
+        }
+
+        // Also save message through REST API for persistence
+        fetch('/api/messages/send_chat/', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -474,24 +639,31 @@
             'Authorization': 'Token ' + window.authToken
           },
           body: JSON.stringify({
-            'receiver_id': window.usersByUsername[window.currentChatPartner],
+            'receiver_id': window.usersByUsername[currentChatPartner],
             'content': message
           })
         })
         .then(response => {
-          if (!response.ok) throw new Error('Failed to send message');
+          if (!response.ok) throw new Error('Failed to save message');
           return response.json();
         })
-        .then(() => {
+        .then(data => {
           input.value = '';
-          // Refresh chatlog
-          openChat(window.currentChatPartner);
         })
         .catch(error => {
-          alert('Error sending message: ' + error.message);
+          console.error('Error saving message:', error);
         });
       }
     }
+
+    // Handle Enter key in chat input
+    document.getElementById('chatInput').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
     // Helper to map usernames to user IDs for sending messages
     window.usersByUsername = {};
     function fetchUsersForChat() {
@@ -509,15 +681,6 @@
     }
     // Fetch users on page load
     window.addEventListener('DOMContentLoaded', fetchUsersForChat);
-    // Attach sendChatMessage to chat send button
-    document.querySelector('.chat-send-button').onclick = sendChatMessage;
-    // Also handle Enter key in chat input
-    document.getElementById('chatInput').addEventListener('keypress', function(e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendChatMessage();
-      }
-    });
   </script>
 </body>
 </html> 

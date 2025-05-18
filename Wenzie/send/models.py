@@ -14,6 +14,14 @@ class Message(models.Model):
         (DECLINED, 'Declined'),
     ]
 
+    LETTER = 'letter'
+    CHAT = 'chat'
+    
+    MESSAGE_TYPE_CHOICES = [
+        (LETTER, 'Letter'),
+        (CHAT, 'Chat'),
+    ]
+
     sender = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sent_messages', null=True)
     receiver = models.ForeignKey(User, on_delete=models.CASCADE, related_name='received_messages', null=True)
     content = models.TextField()
@@ -22,6 +30,7 @@ class Message(models.Model):
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
     response = models.TextField(null=True, blank=True)
     is_bot_message = models.BooleanField(default=False)
+    message_type = models.CharField(max_length=10, choices=MESSAGE_TYPE_CHOICES, default=LETTER)
 
     class Meta:
         ordering = ['timestamp']

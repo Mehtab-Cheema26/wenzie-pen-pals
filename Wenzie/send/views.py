@@ -243,7 +243,7 @@ def inbox_view(request):
 
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
-def send_new_message(request):
+def send_chat_message(request):
     content = request.data.get('content')
     receiver_id = request.data.get('receiver_id')
     if not content or not receiver_id:
@@ -253,7 +253,8 @@ def send_new_message(request):
         sender=request.user,
         receiver=receiver,
         content=content,
-        status=Message.PENDING
+        status=Message.ACCEPTED,  # Chat messages are automatically accepted
+        message_type=Message.CHAT
     )
     return Response({
         'id': message.id,
@@ -261,7 +262,8 @@ def send_new_message(request):
         'sender': message.sender.username,
         'receiver': message.receiver.username,
         'timestamp': message.timestamp,
-        'status': message.status
+        'status': message.status,
+        'message_type': message.message_type
     })
 
 @api_view(['GET'])
@@ -274,7 +276,7 @@ def get_chatlog_with_user(request, username):
                 Q(sender=request.user, receiver=other_user) |
                 Q(sender=other_user, receiver=request.user)
             ),
-            status=Message.ACCEPTED
+            message_type=Message.CHAT  # Only get chat messages
         ).select_related('sender', 'receiver').order_by('timestamp')
         messages_data = []
         for msg in messages:
@@ -289,3 +291,28 @@ def get_chatlog_with_user(request, username):
         return Response(messages_data)
     except User.DoesNotExist:
         return Response({'error': 'User not found'}, status=404)
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def send_new_message(request):
+    content = request.data.get('content')
+    receiver_id = request.data.get('receiver_id')
+    if not content or not receiver_id:
+        return Response({'error': 'Content and receiver_id are required'}, status=400)
+    receiver = get_object_or_404(User, id=receiver_id)
+    message = Message.objects.create(
+        sender=request.user,
+        receiver=receiver,
+        content=content,
+        status=Message.PENDING,
+        message_type=Message.LETTER  # Explicitly set as letter
+    )
+    return Response({
+        'id': message.id,
+        'content': message.content,
+        'sender': message.sender.username,
+        'receiver': message.receiver.username,
+        'timestamp': message.timestamp,
+        'status': message.status,
+        'message_type': message.message_type
+    })
