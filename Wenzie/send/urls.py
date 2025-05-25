@@ -18,7 +18,6 @@ urlpatterns = [
     path('messages/send/', views.send_message, name='send-message'),
     path('messages/accepted/', views.get_accepted_messages, name='accepted-messages'),
     path('letter/', views.letter_view, name='letter'),
-    path('notifications/', views.notifications_view, name='notifications'),
     path('inbox/', views.inbox_view, name='inbox'),
     path('users/', views.get_users, name='get-users'),
     path('check-auth/', views.check_auth, name='check-auth'),

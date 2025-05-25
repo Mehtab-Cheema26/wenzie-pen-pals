@@ -112,12 +112,8 @@
     }
     .no-messages {
       text-align: center;
-      padding: 40px;
       color: #666;
-      font-size: 1.2em;
-    }
-    .no-messages p {
-      margin-bottom: 20px;
+      padding: 20px;
     }
     .start-chat-button {
       background-color: #F0CEA0;
@@ -131,12 +127,12 @@
     .start-chat-button:hover {
       background-color: #E8C08F;
     }
-    h2 {
+    /* h2 {
       text-align: center;
       margin-top: 0;
       font-size: 2em;
       font-weight: bold;
-    }
+    } */
     /* Modal styles */
     .modal {
       display: none;
@@ -327,6 +323,86 @@
     .chat-button:hover {
       background-color: #E8C08F;
     }
+    /* Notification styles */
+    .notification-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      background-color: #ff4444;
+      color: white;
+      border-radius: 50%;
+      padding: 2px 6px;
+      font-size: 12px;
+      display: none;
+    }
+    .notification-button {
+      position: relative;
+    }
+    .notification-modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+    }
+    .notification-content {
+      position: relative;
+      background-color: #FFF7EC;
+      margin: 15% auto;
+      padding: 30px;
+      width: 400px;
+      max-height: 60vh;
+      overflow-y: auto;
+      border-radius: 10px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    }
+    .message-card {
+      background-color: white;
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 15px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    }
+    .message-header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 14px;
+      color: #666;
+    }
+    .message-content {
+      color: #333;
+      margin: 10px 0;
+    }
+    .message-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .accept-button, .decline-button {
+      padding: 8px 15px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+    .accept-button {
+      background-color: #4CAF50;
+      color: white;
+    }
+    .accept-button:hover {
+      background-color: #45a049;
+    }
+    .decline-button {
+      background-color: #f44336;
+      color: white;
+    }
+    .decline-button:hover {
+      background-color: #da190b;
+    }
   </style>
 </head>
 <body>
@@ -334,13 +410,17 @@
     <div>Penpal</div>
     <div id="userSection" class="user-section" style="display: none;">
       <span class="user-greeting">Welcome, <span id="usernameDisplay"></span>!</span>
+      <!-- <button class="notification-button" onclick="showNotifications()">
+        Notifications
+        <span class="notification-badge" id="notificationBadge"></span>
+      </button> -->
       <button class="logout-button" onclick="handleLogout()">Logout</button>
     </div>
     <button id="loginButton" class="login-button" onclick="openLoginModal()">Login</button>
   </header>
   <div class="main-buttons">
     <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
-    <button class="main-button" onclick="location.href='/notifications/'">Notifications</button>
+    <button class="main-button" onclick="showNotifications()">Notifications</button>
     <button class="main-button" onclick="location.href='/letter/'">Write</button>
   </div>
   <div class="container">
@@ -383,6 +463,16 @@
       <div class="chat-input-container">
         <textarea id="chatInput" class="chat-input" placeholder="Type your message..." rows="1"></textarea>
         <button class="chat-send-button" onclick="sendChatMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+  <!-- Notifications Modal -->
+  <div id="notificationsModal" class="notification-modal">
+    <div class="notification-content">
+      <span class="close-button" onclick="closeNotifications()">&times;</span>
+      <h2 style="margin-top: 0; margin-bottom: 20px;">New Messages</h2>
+      <div id="notificationsList">
+        <!-- Messages will be populated here -->
       </div>
     </div>
   </div>
@@ -718,6 +808,125 @@
         console.error('Error loading users:', error);
         document.getElementById('usersList').innerHTML = '<div class="no-messages">Error loading users. Please try again.</div>';
       });
+    }
+
+    // Notification functions
+    function showNotifications() {
+      document.getElementById('notificationsModal').style.display = 'block';
+      loadNotifications();
+    }
+
+    function closeNotifications() {
+      document.getElementById('notificationsModal').style.display = 'none';
+    }
+
+    function loadNotifications() {
+      if (!window.loggedInUsername || !window.authToken) {
+        document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
+        document.getElementById('notificationBadge').style.display = 'none';
+        return;
+      }
+      fetch('/api/messages/', {
+        credentials: 'include',
+        headers: {
+          'Authorization': 'Token ' + window.authToken
+        }
+      })
+      .then(response => {
+        if (!response.ok) throw new Error('Not authenticated');
+        return response.json();
+      })
+      .then(messages => {
+        const notificationsList = document.getElementById('notificationsList');
+        if (!messages.length) {
+          notificationsList.innerHTML = '<div class="no-messages">No new messages</div>';
+          document.getElementById('notificationBadge').style.display = 'none';
+          return;
+        }
+        notificationsList.innerHTML = messages.map(message => `
+          <div class="message-card" data-message-id="${message.id}">
+            <div class="message-header">
+              <span>From: ${message.sender_username || message.sender}</span>
+              <span>${new Date(message.timestamp).toLocaleString()}</span>
+            </div>
+            <div class="message-content">${message.content}</div>
+            <div class="message-actions">
+              <button class="accept-button" onclick="handleMessage(${message.id}, 'accept')">Accept</button>
+              <button class="reject-button" onclick="handleMessage(${message.id}, 'reject')">Reject</button>
+            </div>
+          </div>
+        `).join('');
+        // Update notification badge
+        const badge = document.getElementById('notificationBadge');
+        badge.textContent = messages.length;
+        badge.style.display = 'block';
+      })
+      .catch(() => {
+        document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
+        document.getElementById('notificationBadge').style.display = 'none';
+      });
+    }
+
+    function handleMessage(messageId, action) {
+      if (action === 'accept') {
+        // Get message details and open chat
+        fetch(`/api/messages/${messageId}/`, {
+          headers: {
+            'Authorization': 'Token ' + window.authToken
+          }
+        })
+        .then(response => response.json())
+        .then(message => {
+          // Update message status to accepted
+          fetch(`/api/messages/${messageId}/accept/`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': getCookie('csrftoken'),
+              'Authorization': 'Token ' + window.authToken
+            }
+          })
+          .then(() => {
+            // Open chat with the sender
+            openChat(message.sender_username, messageId);
+            // Remove the message from notifications
+            const messageCard = document.querySelector(`[data-message-id="${messageId}"]`);
+            if (messageCard) {
+              messageCard.remove();
+            }
+            // Update notification count
+            const currentCount = parseInt(document.getElementById('notificationBadge').textContent);
+            const newCount = Math.max(0, currentCount - 1);
+            document.getElementById('notificationBadge').textContent = newCount;
+            document.getElementById('notificationBadge').style.display = newCount > 0 ? 'block' : 'none';
+            // Auto-refresh inbox if function exists
+            if (typeof window.loadConversations === 'function') {
+              window.loadConversations();
+            }
+          });
+        });
+      } else if (action === 'reject') {
+        fetch(`/api/messages/${messageId}/decline/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken'),
+            'Authorization': 'Token ' + window.authToken
+          }
+        })
+        .then(() => {
+          // Remove the message from notifications
+          const messageCard = document.querySelector(`[data-message-id="${messageId}"]`);
+          if (messageCard) {
+            messageCard.remove();
+          }
+          // Update notification count
+          const currentCount = parseInt(document.getElementById('notificationBadge').textContent);
+          const newCount = Math.max(0, currentCount - 1);
+          document.getElementById('notificationBadge').textContent = newCount;
+          document.getElementById('notificationBadge').style.display = newCount > 0 ? 'block' : 'none';
+        });
+      }
     }
   </script>
 </body>

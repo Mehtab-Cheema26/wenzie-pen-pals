@@ -400,8 +400,9 @@
     <button class="main-button" onclick="location.href='#'">Write</button>
   </div>
 
-  <div class="typing-area" contenteditable="true" id="editor">
-    <div class="placeholder" id="placeholder">Start typing your letter here...</div>
+  <div class="typing-area" contenteditable="true" id="editor" oninput="enforceCharLimit()" onkeydown="enforceCharLimit()"></div>
+  <div style="text-align:center; margin-top:10px; color:#666; font-size:14px;">
+    <span id="charCount">0</span>/250 characters
   </div>
 
   <button id="sendButton" class="submit-button" style="display:block; margin: 30px auto 0 auto;" onclick="sendLetter()">Send</button>
@@ -908,6 +909,28 @@
         alert('Failed to send letter. Please try again.');
       });
     }
+
+    function enforceCharLimit() {
+      const maxChars = 250;
+      // Remove line breaks, but keep all spaces
+      let text = editor.innerText.replace(/[\n\r]/g, '');
+      if (text.length > maxChars) {
+        editor.innerText = text.slice(0, maxChars);
+        // Move cursor to end
+        const range = document.createRange();
+        const sel = window.getSelection();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        text = editor.innerText.replace(/[\n\r]/g, '');
+      }
+      document.getElementById('charCount').textContent = text.length;
+      updatePlaceholder();
+    }
+
+    // Initialize char count on load
+    window.addEventListener('DOMContentLoaded', enforceCharLimit);
   </script>
 </body>
 </html> 
