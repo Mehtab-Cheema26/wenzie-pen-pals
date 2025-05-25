@@ -143,10 +143,10 @@ def get_users(request):
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def check_auth(request):
-    logger.info(f"Auth check for user: {request.user}")
     return Response({
         'is_authenticated': True,
-        'username': request.user.username
+        'username': request.user.username,
+        'user_id': request.user.id
     })
 
 @api_view(['GET'])

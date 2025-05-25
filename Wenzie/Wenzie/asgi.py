@@ -8,23 +8,23 @@ https://docs.djangoproject.com/en/5.2/howto/deployment/asgi/
 """
 
 import os
+import django
+
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'Wenzie.settings')
+django.setup()
+
 from django.core.asgi import get_asgi_application
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.auth import AuthMiddlewareStack
-from channels.security.websocket import AllowedHostsOriginValidator
 from send.routing import websocket_urlpatterns
+from send.consumers import TokenAuthMiddleware
+import logging
 
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'Wenzie.settings')
-
-django_asgi_app = get_asgi_application()
+logger = logging.getLogger(__name__)
 
 application = ProtocolTypeRouter({
-    "http": django_asgi_app,
-    "websocket": AllowedHostsOriginValidator(
-        AuthMiddlewareStack(
-            URLRouter(
-                websocket_urlpatterns
-            )
-        )
+    "http": get_asgi_application(),
+    "websocket": TokenAuthMiddleware(
+        URLRouter(websocket_urlpatterns)
     ),
 })

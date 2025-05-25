@@ -406,16 +406,36 @@
       const username = document.getElementById('username').value;
       const password = document.getElementById('password').value;
 
-      fetch('/api-token-auth/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': getCookie('csrftoken')
-        },
-        body: JSON.stringify({ username, password })
+      console.log('Attempting login for user:', username);
+
+      // First try to get the CSRF token
+      fetch('/login/', {
+        method: 'GET',
+        credentials: 'include'
       })
-      .then(response => response.json())
+      .then(() => {
+        // Now try to log in
+        return fetch('/api-token-auth/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+          },
+          credentials: 'include',
+          body: JSON.stringify({ username, password })
+        });
+      })
+      .then(response => {
+        console.log('Login response status:', response.status);
+        return response.json().then(data => {
+          if (!response.ok) {
+            throw new Error(data.detail || JSON.stringify(data));
+          }
+          return data;
+        });
+      })
       .then(data => {
+        console.log('Login successful, received token');
         if (data.token) {
           window.loggedInUsername = username;
           window.authToken = data.token;
@@ -426,12 +446,15 @@
           document.cookie = `auth_token=${data.token}; path=/`;
           loadUsers(); // Load users after successful login
           fetchUsersForChat(); // Fetch user IDs for chat
+          connectWebSocket(); // Connect to WebSocket after successful login
         } else {
-          alert('Login failed: ' + (data.non_field_errors ? data.non_field_errors.join(' ') : 'Invalid credentials'));
+          console.error('No token received in response:', data);
+          alert('Login failed: No authentication token received');
         }
       })
-      .catch(() => {
-        alert('Login failed: Network error');
+      .catch(error => {
+        console.error('Login error:', error);
+        alert('Login failed: ' + error.message);
       });
     }
 
@@ -479,17 +502,20 @@
       if (match) {
         window.authToken = match[1];
         fetch('/api/check-auth/', {
-          headers: { 'Authorization': 'Token ' + window.authToken }
+          headers: { 'Authorization': 'Token ' + window.authToken },
+          credentials: 'include'
         })
         .then(res => res.json())
         .then(data => {
           if (data.is_authenticated) {
             window.loggedInUsername = data.username;
+            window.currentUserId = data.user_id;
             usernameDisplay.textContent = data.username;
             userSection.style.display = 'flex';
             loginButton.style.display = 'none';
             loadUsers(); // Load users after successful login
             fetchUsersForChat(); // Fetch user IDs for chat
+            connectWebSocket(); // Connect to WebSocket after successful login
           } else {
             userSection.style.display = 'none';
             loginButton.style.display = 'block';
@@ -504,6 +530,158 @@
         loginButton.style.display = 'block';
       }
     });
+
+    let chatSocket = null;
+    let currentChatPartner = null;
+    let currentChatPartnerId = null;
+
+    function connectWebSocket() {
+        if (window.authToken) {
+            const ws_scheme = window.location.protocol === "https:" ? "wss" : "ws";
+            const ws_path = `${ws_scheme}://${window.location.hostname}:8001/ws/chat/${currentChatPartnerId}/?token=${window.authToken}`;
+            
+            console.log('Connecting to WebSocket:', ws_path);
+            
+            chatSocket = new WebSocket(ws_path);
+            
+            chatSocket.onopen = function(e) {
+                console.log('WebSocket connection established');
+            };
+            
+            chatSocket.onmessage = function(e) {
+                const data = JSON.parse(e.data);
+                console.log('Received message:', data);
+                
+                // If we're in a chat with this user, show the message
+                if (currentChatPartnerId && 
+                    (data.sender_id === currentChatPartnerId || data.sender_id === window.currentUserId)) {
+                    const chatMessages = document.getElementById('chatMessages');
+                    const messageDiv = document.createElement('div');
+                    messageDiv.className = `message ${data.sender_id === window.currentUserId ? 'sent' : 'received'}`;
+                    messageDiv.textContent = data.message;
+                    chatMessages.appendChild(messageDiv);
+                    chatMessages.scrollTop = chatMessages.scrollHeight;
+                }
+            };
+
+            chatSocket.onclose = function(e) {
+                console.error('Chat socket closed unexpectedly');
+                // Try to reconnect after a delay
+                setTimeout(connectWebSocket, 1000);
+            };
+
+            chatSocket.onerror = function(e) {
+                console.error('WebSocket error:', e);
+            };
+        } else {
+            console.error('No auth token available for WebSocket connection');
+        }
+    }
+
+    function sendChatMessage() {
+        const input = document.getElementById('chatInput');
+        const message = input.value.trim();
+        
+        console.log('Attempting to send message:', {
+            message: message,
+            currentChatPartnerId: currentChatPartnerId,
+            socketState: chatSocket ? chatSocket.readyState : 'no socket'
+        });
+        
+        if (!message) {
+            console.log('No message to send');
+            return;
+        }
+        
+        if (!currentChatPartnerId) {
+            console.error('No chat partner selected');
+            return;
+        }
+        
+        if (!chatSocket) {
+            console.error('No WebSocket connection');
+            return;
+        }
+        
+        if (chatSocket.readyState !== WebSocket.OPEN) {
+            console.error('WebSocket is not open, current state:', chatSocket.readyState);
+            return;
+        }
+        
+        try {
+            const messageData = {
+                'message': message,
+                'receiver_id': currentChatPartnerId
+            };
+            console.log('Sending message data:', messageData);
+            chatSocket.send(JSON.stringify(messageData));
+            input.value = '';
+        } catch (error) {
+            console.error('Error sending message:', error);
+        }
+    }
+
+    function openChat(partnerName, partnerId) {
+        console.log('Opening chat with:', partnerName, partnerId);
+        currentChatPartner = partnerName;
+        currentChatPartnerId = partnerId;
+        document.getElementById('chatPartnerName').querySelector('span').textContent = partnerName;
+        document.getElementById('chatModal').style.display = 'block';
+        document.getElementById('chatMessages').innerHTML = '';
+        
+        // Load chat history
+        fetch(`/api/messages/chatlog/${partnerName}/`, {
+            headers: {
+                'Authorization': 'Token ' + window.authToken
+            }
+        })
+        .then(response => response.json())
+        .then(messages => {
+            console.log('Loaded chat history:', messages);
+            const chatMessages = document.getElementById('chatMessages');
+            messages.forEach(message => {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${message.is_sent ? 'sent' : 'received'}`;
+                messageDiv.textContent = message.content;
+                chatMessages.appendChild(messageDiv);
+            });
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        })
+        .catch(error => {
+            console.error('Error loading chat history:', error);
+        });
+    }
+
+    function closeChat() {
+      document.getElementById('chatModal').style.display = 'none';
+      currentChatPartner = null;
+    }
+
+    // Handle Enter key in chat input
+    document.getElementById('chatInput').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
+    // Helper to map usernames to user IDs for sending messages
+    window.usersByUsername = {};
+    function fetchUsersForChat() {
+      fetch('/api/users/', {
+        headers: {
+          'Authorization': 'Token ' + window.authToken
+        }
+      })
+      .then(response => response.json())
+      .then(users => {
+        users.forEach(user => {
+          window.usersByUsername[user.username] = user.id;
+        });
+      });
+    }
+    // Fetch users on page load
+    window.addEventListener('DOMContentLoaded', fetchUsersForChat);
 
     // Replace loadConversations with loadUsers
     function loadUsers() {
@@ -532,7 +710,7 @@
         usersList.innerHTML = filteredUsers.map(user => `
           <div class="user-item">
             <span class="user-name">${user.username}</span>
-            <button class="chat-button" onclick="openChat('${user.username}')">Chat</button>
+            <button class="chat-button" onclick="openChat('${user.username}', ${user.id})">Chat</button>
           </div>
         `).join('');
       })
@@ -541,102 +719,6 @@
         document.getElementById('usersList').innerHTML = '<div class="no-messages">Error loading users. Please try again.</div>';
       });
     }
-
-    let currentChatPartner = null;
-
-    function openChat(partnerName) {
-      currentChatPartner = partnerName;
-      document.getElementById('chatPartnerName').querySelector('span').textContent = partnerName;
-      document.getElementById('chatModal').style.display = 'block';
-      document.getElementById('chatMessages').innerHTML = '';
-      
-      // Load chat history
-      fetch(`/api/messages/chatlog/${partnerName}/`, {
-        headers: {
-          'Authorization': 'Token ' + window.authToken
-        }
-      })
-      .then(response => response.json())
-      .then(messages => {
-        const chatMessages = document.getElementById('chatMessages');
-        messages.forEach(message => {
-          const messageDiv = document.createElement('div');
-          messageDiv.className = `message ${message.is_sent ? 'sent' : 'received'}`;
-          messageDiv.textContent = message.content;
-          chatMessages.appendChild(messageDiv);
-        });
-        chatMessages.scrollTop = chatMessages.scrollHeight;
-      });
-    }
-
-    function closeChat() {
-      document.getElementById('chatModal').style.display = 'none';
-      currentChatPartner = null;
-    }
-
-    function sendChatMessage() {
-      const input = document.getElementById('chatInput');
-      const message = input.value.trim();
-      
-      if (message && currentChatPartner) {
-        // Save message through REST API
-        fetch('/api/messages/send_chat/', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCookie('csrftoken'),
-            'Authorization': 'Token ' + window.authToken
-          },
-          body: JSON.stringify({
-            'receiver_id': window.usersByUsername[currentChatPartner],
-            'content': message
-          })
-        })
-        .then(response => {
-          if (!response.ok) throw new Error('Failed to send message');
-          return response.json();
-        })
-        .then(data => {
-          input.value = '';
-          // Add the new message to the chat window
-          const chatMessages = document.getElementById('chatMessages');
-          const messageDiv = document.createElement('div');
-          messageDiv.className = 'message sent';
-          messageDiv.textContent = message;
-          chatMessages.appendChild(messageDiv);
-          chatMessages.scrollTop = chatMessages.scrollHeight;
-        })
-        .catch(error => {
-          alert('Error sending message: ' + error.message);
-        });
-      }
-    }
-
-    // Handle Enter key in chat input
-    document.getElementById('chatInput').addEventListener('keypress', function(e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendChatMessage();
-      }
-    });
-
-    // Helper to map usernames to user IDs for sending messages
-    window.usersByUsername = {};
-    function fetchUsersForChat() {
-      fetch('/api/users/', {
-        headers: {
-          'Authorization': 'Token ' + window.authToken
-        }
-      })
-      .then(response => response.json())
-      .then(users => {
-        users.forEach(user => {
-          window.usersByUsername[user.username] = user.id;
-        });
-      });
-    }
-    // Fetch users on page load
-    window.addEventListener('DOMContentLoaded', fetchUsersForChat);
   </script>
 </body>
 </html> 
