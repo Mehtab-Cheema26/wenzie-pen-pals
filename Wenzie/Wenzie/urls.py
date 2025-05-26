@@ -22,6 +22,8 @@ from django.contrib.auth import views as auth_views
 from . import views
 from django.views.generic import RedirectView
 from send import views as send_views
+from django.conf import settings
+from django.conf.urls.static import static
 
 urlpatterns = [
     path('', RedirectView.as_view(url='letter/'), name='home'),
@@ -37,3 +39,6 @@ urlpatterns = [
     path('letter/', send_views.letter_view, name='letter'),
     path('notifications/', send_views.notifications_view, name='notifications'),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

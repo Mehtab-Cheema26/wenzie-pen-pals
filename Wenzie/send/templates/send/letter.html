@@ -519,17 +519,18 @@
     }
 
     function handleLogout() {
-      // Here you would typically make an API call to your backend
-      console.log('Logout');
-      
-      // Reset the UI
-      userSection.style.display = 'none';
-      loginButton.style.display = 'block';
-      document.getElementById('username').value = '';
-      document.getElementById('password').value = '';
-      // Clear global JS variable for logged in user
-      window.loggedInUsername = null;
-      window.authToken = null;
+      fetch('/logout/', { method: 'POST', credentials: 'include' })
+        .then(() => {
+          // Reset the UI
+          userSection.style.display = 'none';
+          loginButton.style.display = 'block';
+          document.getElementById('username').value = '';
+          document.getElementById('password').value = '';
+          // Clear global JS variable for logged in user
+          window.loggedInUsername = null;
+          window.authToken = null;
+          document.cookie = 'auth_token=; Max-Age=0; path=/'; // Remove token cookie
+        });
     }
 
     function showRegister() {

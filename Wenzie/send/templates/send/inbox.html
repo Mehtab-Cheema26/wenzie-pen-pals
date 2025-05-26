@@ -549,13 +549,17 @@
     }
 
     function handleLogout() {
-      userSection.style.display = 'none';
-      loginButton.style.display = 'block';
-      document.getElementById('username').value = '';
-      document.getElementById('password').value = '';
-      window.loggedInUsername = null;
-      window.authToken = null;
-      loadUsers(); // Refresh users list after logout
+      fetch('/logout/', { method: 'POST', credentials: 'include' })
+        .then(() => {
+          userSection.style.display = 'none';
+          loginButton.style.display = 'block';
+          document.getElementById('username').value = '';
+          document.getElementById('password').value = '';
+          window.loggedInUsername = null;
+          window.authToken = null;
+          document.cookie = 'auth_token=; Max-Age=0; path=/'; // Remove token cookie
+          loadUsers(); // Refresh users list after logout
+        });
     }
 
     function showRegister() {
