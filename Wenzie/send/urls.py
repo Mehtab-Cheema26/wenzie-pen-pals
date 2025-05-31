@@ -6,6 +6,7 @@ router = DefaultRouter()
 router.register(r'messages', views.MessageViewSet, basename='message')
 
 urlpatterns = [
+    path('register/', views.register_view, name='register'),
     path('messages/send_new/', views.send_new_message, name='send-new-message'),
     path('messages/send_chat/', views.send_chat_message, name='send-chat-message'),
     path('messages/unread/', views.get_unread_messages, name='unread-messages'),

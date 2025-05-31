@@ -1,8 +1,10 @@
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from django.contrib.auth.models import User
+from django.contrib.auth import login
+from django.contrib import messages
 from .models import Message, Notification
 from .serializers import MessageSerializer, UserSerializer
 import logging
@@ -316,3 +318,31 @@ def send_new_message(request):
         'status': message.status,
         'message_type': message.message_type
     })
+
+def register_view(request):
+    if request.method == 'POST':
+        username = request.POST.get('username')
+        password1 = request.POST.get('password1')
+        password2 = request.POST.get('password2')
+        password3 = request.POST.get('password3')
+        
+        # Check if passwords match
+        if password1 != password2 or password2 != password3:
+            messages.error(request, 'Passwords do not match!')
+            return render(request, 'send/register.html')
+        
+        # Check if username already exists
+        if User.objects.filter(username=username).exists():
+            messages.error(request, 'Username already exists!')
+            return render(request, 'send/register.html')
+        
+        # Create the user
+        try:
+            user = User.objects.create_user(username=username, password=password1)
+            login(request, user)
+            return redirect('inbox')  # Redirect to inbox after successful registration
+        except Exception as e:
+            messages.error(request, f'Error creating user: {str(e)}')
+            return render(request, 'send/register.html')
+    
+    return render(request, 'send/register.html')
