@@ -114,16 +114,10 @@
   </header>
   <div class="main-buttons">
     <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
-    <button class="main-button" onclick="location.href='/notifications/'">Notifications</button>
     <button class="main-button" onclick="location.href='/letter/'">Write</button>
   </div>
   <div class="login-container">
-    <div class="login-title">Login yerrrrrrrrrr</div>
-    <form method="post" class="login-form">
-      {% csrf_token %}
-      {{ form.as_p }}
-      <button type="submit" class="submit-button">Login</button>
-    </form>
+    <div class="login-title">You've reached the forbidden zone. Here, you get a cookie. 🍪</div>
     <div class="register-link">
       Don't have an account? <a href="{% url 'register' %}">Register here</a>
     </div>
