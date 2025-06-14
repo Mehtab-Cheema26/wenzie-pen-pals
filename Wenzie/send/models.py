@@ -51,3 +51,15 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"Notification for {self.user.username}: {self.message.content[:50]}"
+
+class AcceptedUser(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accepted_users')
+    accepted_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accepted_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'accepted_user')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} accepted {self.accepted_user.username}"

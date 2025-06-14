@@ -21,6 +21,7 @@ urlpatterns = [
     path('letter/', views.letter_view, name='letter'),
     path('inbox/', views.inbox_view, name='inbox'),
     path('users/', views.get_users, name='get-users'),
+    path('users/all/', views.get_all_users, name='get-all-users'),
     path('check-auth/', views.check_auth, name='check-auth'),
     path('notifications/<int:notification_id>/read/', views.mark_notification_read, name='mark-notification-read'),
     path('notifications/read-all/', views.mark_all_notifications_read, name='mark-all-notifications-read'),

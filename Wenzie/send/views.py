@@ -5,7 +5,7 @@ from rest_framework.response import Response
 from django.contrib.auth.models import User
 from django.contrib.auth import login
 from django.contrib import messages
-from .models import Message, Notification
+from .models import Message, Notification, AcceptedUser
 from .serializers import MessageSerializer, UserSerializer
 import logging
 from django.db.models import Q
@@ -59,6 +59,15 @@ def accept_message(request, message_id):
         message = Message.objects.get(id=message_id, receiver=request.user, status=Message.PENDING)
         message.status = Message.ACCEPTED
         message.save()
+        
+        # Add users to each other's accepted lists
+        sender = message.sender
+        receiver = request.user
+        
+        # Add sender to receiver's accepted list
+        AcceptedUser.objects.get_or_create(user=receiver, accepted_user=sender)
+        # Add receiver to sender's accepted list
+        AcceptedUser.objects.get_or_create(user=sender, accepted_user=receiver)
         
         logger.info(f"Message {message_id} accepted successfully")
         return Response({
@@ -137,8 +146,17 @@ def letter_view(request):
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def get_users(request):
-    logger.info(f"Getting users for: {request.user}")
-    users = User.objects.all()
+    # Get all accepted users for the current user
+    accepted_users = AcceptedUser.objects.filter(user=request.user).values_list('accepted_user', flat=True)
+    users = User.objects.filter(id__in=accepted_users).exclude(id=request.user.id)
+    serializer = UserSerializer(users, many=True)
+    return Response(serializer.data)
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def get_all_users(request):
+    # Get all users for message sending
+    users = User.objects.all().exclude(id=request.user.id)
     serializer = UserSerializer(users, many=True)
     return Response(serializer.data)
 
