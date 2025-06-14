@@ -508,13 +508,16 @@
           loginButton.style.display = 'none';
           closeLoginModal();
           document.cookie = `auth_token=${data.token}; path=/`;
+          loadNotifications();
         } else {
           // Login failed
           alert('Login failed: ' + (data.non_field_errors ? data.non_field_errors.join(' ') : 'Invalid credentials'));
+          loadNotifications();
         }
       })
       .catch(() => {
         alert('Login failed: Network error');
+        loadNotifications();
       });
     }
 
@@ -837,18 +840,22 @@
             usernameDisplay.textContent = data.username;
             userSection.style.display = 'flex';
             loginButton.style.display = 'none';
+            loadNotifications();
           } else {
             userSection.style.display = 'none';
             loginButton.style.display = 'block';
+            loadNotifications();
           }
         })
         .catch(() => {
           userSection.style.display = 'none';
           loginButton.style.display = 'block';
+          loadNotifications();
         });
       } else {
         userSection.style.display = 'none';
         loginButton.style.display = 'block';
+        loadNotifications();
       }
     });
 

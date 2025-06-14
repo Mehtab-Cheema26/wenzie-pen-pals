@@ -546,14 +546,17 @@
           loadUsers(); // Load users after successful login
           fetchUsersForChat(); // Fetch user IDs for chat
           connectWebSocket(); // Connect to WebSocket after successful login
+          loadNotifications(); // <-- update badge after login
         } else {
           console.error('No token received in response:', data);
           alert('Login failed: No authentication token received');
+          loadNotifications(); // <-- clear badge if login fails
         }
       })
       .catch(error => {
         console.error('Login error:', error);
         alert('Login failed: ' + error.message);
+        loadNotifications(); // <-- clear badge if login fails
       });
     }
 
@@ -619,18 +622,22 @@
             loadUsers(); // Load users after successful login
             fetchUsersForChat(); // Fetch user IDs for chat
             connectWebSocket(); // Connect to WebSocket after successful login
+            loadNotifications(); // <-- update badge after auto-login
           } else {
             userSection.style.display = 'none';
             loginButton.style.display = 'block';
+            loadNotifications(); // <-- clear badge if not logged in
           }
         })
         .catch(() => {
           userSection.style.display = 'none';
           loginButton.style.display = 'block';
+          loadNotifications(); // <-- clear badge if not logged in
         });
       } else {
         userSection.style.display = 'none';
         loginButton.style.display = 'block';
+        loadNotifications(); // <-- clear badge if not logged in
       }
     });
 
@@ -826,14 +833,14 @@
     // Notification functions
     function showNotifications() {
       document.getElementById('notificationsModal').style.display = 'block';
-      loadNotifications();
+      loadNotifications(true);
     }
 
     function closeNotifications() {
       document.getElementById('notificationsModal').style.display = 'none';
     }
 
-    function loadNotifications() {
+    function loadNotifications(showModal = false) {
       if (!window.loggedInUsername || !window.authToken) {
         document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
         const badge = document.getElementById('notificationBadge');
@@ -854,36 +861,40 @@
       })
       .then(messages => {
         const notificationsList = document.getElementById('notificationsList');
-        if (!messages.length) {
-          notificationsList.innerHTML = '<div class="no-messages">No new messages</div>';
-          const badge = document.getElementById('notificationBadge');
-          if (badge) {
-            badge.style.display = 'none';
+        if (showModal) {
+          if (!messages.length) {
+            notificationsList.innerHTML = '<div class="no-messages">No new messages</div>';
+          } else {
+            notificationsList.innerHTML = messages.map(message => `
+              <div class="message-card" data-message-id="${message.id}">
+                <div class="message-header">
+                  <span>From: ${message.sender_username || message.sender}</span>
+                  <span>${new Date(message.timestamp).toLocaleString()}</span>
+                </div>
+                <div class="message-content">${message.content}</div>
+                <div class="message-actions">
+                  <button class="accept-button" onclick="handleMessage(${message.id}, 'accept')">Accept</button>
+                  <button class="reject-button" onclick="handleMessage(${message.id}, 'reject')">Reject</button>
+                </div>
+              </div>
+            `).join('');
           }
-          return;
         }
-        notificationsList.innerHTML = messages.map(message => `
-          <div class="message-card" data-message-id="${message.id}">
-            <div class="message-header">
-              <span>From: ${message.sender_username || message.sender}</span>
-              <span>${new Date(message.timestamp).toLocaleString()}</span>
-            </div>
-            <div class="message-content">${message.content}</div>
-            <div class="message-actions">
-              <button class="accept-button" onclick="handleMessage(${message.id}, 'accept')">Accept</button>
-              <button class="reject-button" onclick="handleMessage(${message.id}, 'reject')">Reject</button>
-            </div>
-          </div>
-        `).join('');
         // Update notification badge
         const badge = document.getElementById('notificationBadge');
         if (badge) {
-          badge.textContent = messages.length;
-          badge.style.display = 'block';
+          if (messages.length > 0) {
+            badge.textContent = messages.length;
+            badge.style.display = 'block';
+          } else {
+            badge.style.display = 'none';
+          }
         }
       })
       .catch(() => {
-        document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
+        if (showModal) {
+          document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
+        }
         const badge = document.getElementById('notificationBadge');
         if (badge) {
           badge.style.display = 'none';
