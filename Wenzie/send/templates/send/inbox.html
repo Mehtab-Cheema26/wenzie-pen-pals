@@ -325,17 +325,17 @@
     }
     /* Notification styles */
     .notification-badge {
-      position: absolute;
-      top: -5px;
-      right: -5px;
-      background-color: #ff4444;
+      background-color: #f44336;
       color: white;
       border-radius: 50%;
-      padding: 2px 6px;
-      font-size: 12px;
+      padding: 2px 8px;
+      font-size: 14px;
+      position: absolute;
+      top: -8px;
+      right: -8px;
       display: none;
     }
-    .notification-button {
+    .main-button.notification-button {
       position: relative;
     }
     .notification-modal {
@@ -382,25 +382,31 @@
       gap: 10px;
       margin-top: 10px;
     }
-    .accept-button, .decline-button {
-      padding: 8px 15px;
-      border: none;
-      border-radius: 5px;
-      cursor: pointer;
-      transition: background-color 0.3s;
-    }
     .accept-button {
       background-color: #4CAF50;
       color: white;
+      border: none;
+      border-radius: 5px;
+      padding: 8px 15px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: background-color 0.3s;
+      margin-right: 8px;
     }
     .accept-button:hover {
       background-color: #45a049;
     }
-    .decline-button {
+    .reject-button {
       background-color: #f44336;
       color: white;
+      border: none;
+      border-radius: 5px;
+      padding: 8px 15px;
+      cursor: pointer;
+      font-size: 16px;
+      transition: background-color 0.3s;
     }
-    .decline-button:hover {
+    .reject-button:hover {
       background-color: #da190b;
     }
   </style>
@@ -420,7 +426,10 @@
   </header>
   <div class="main-buttons">
     <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
-    <button class="main-button" onclick="showNotifications()">Notifications</button>
+    <button class="main-button notification-button" onclick="showNotifications()">
+      Notifications
+      <span id="notificationBadge" class="notification-badge">0</span>
+    </button>
     <button class="main-button" onclick="location.href='/letter/'">Write</button>
   </div>
   <div class="container">
@@ -827,7 +836,10 @@
     function loadNotifications() {
       if (!window.loggedInUsername || !window.authToken) {
         document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
-        document.getElementById('notificationBadge').style.display = 'none';
+        const badge = document.getElementById('notificationBadge');
+        if (badge) {
+          badge.style.display = 'none';
+        }
         return;
       }
       fetch('/api/messages/', {
@@ -844,7 +856,10 @@
         const notificationsList = document.getElementById('notificationsList');
         if (!messages.length) {
           notificationsList.innerHTML = '<div class="no-messages">No new messages</div>';
-          document.getElementById('notificationBadge').style.display = 'none';
+          const badge = document.getElementById('notificationBadge');
+          if (badge) {
+            badge.style.display = 'none';
+          }
           return;
         }
         notificationsList.innerHTML = messages.map(message => `
@@ -862,12 +877,17 @@
         `).join('');
         // Update notification badge
         const badge = document.getElementById('notificationBadge');
-        badge.textContent = messages.length;
-        badge.style.display = 'block';
+        if (badge) {
+          badge.textContent = messages.length;
+          badge.style.display = 'block';
+        }
       })
       .catch(() => {
         document.getElementById('notificationsList').innerHTML = '<div class="no-messages">Please log in to see your messages.</div>';
-        document.getElementById('notificationBadge').style.display = 'none';
+        const badge = document.getElementById('notificationBadge');
+        if (badge) {
+          badge.style.display = 'none';
+        }
       });
     }
 
