@@ -639,22 +639,10 @@
             }
           })
           .then(() => {
-            // Open chat with the sender
-            openChat(message.sender_username, messageId);
-            // Remove the message from notifications
-            const messageCard = document.querySelector(`[data-message-id="${messageId}"]`);
-            if (messageCard) {
-              messageCard.remove();
-            }
-            // Update notification count
-            const currentCount = parseInt(document.getElementById('notificationBadge').textContent);
-            const newCount = Math.max(0, currentCount - 1);
-            document.getElementById('notificationBadge').textContent = newCount;
-            document.getElementById('notificationBadge').style.display = newCount > 0 ? 'block' : 'none';
-            // Auto-refresh inbox if function exists
-            if (typeof window.loadConversations === 'function') {
-              window.loadConversations();
-            }
+            // Store sender info in localStorage and redirect to inbox
+            localStorage.setItem('openChatWith', message.sender_username);
+            localStorage.setItem('openChatMessageId', messageId);
+            window.location.href = '/inbox/';
           });
         });
       } else if (action === 'reject') {

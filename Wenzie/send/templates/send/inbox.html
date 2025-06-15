@@ -639,6 +639,34 @@
         loginButton.style.display = 'block';
         loadNotifications(); // <-- clear badge if not logged in
       }
+      setTimeout(() => {
+        // Check if we should open a chat with a specific user
+        const openChatWith = localStorage.getItem('openChatWith');
+        const openChatMessageId = localStorage.getItem('openChatMessageId');
+        if (openChatWith && openChatWith !== 'null') {
+          // Find the user ID for this username
+          fetch('/api/users/', {
+            headers: { 'Authorization': 'Token ' + window.authToken }
+          })
+          .then(response => response.json())
+          .then(users => {
+            const user = users.find(u => u.username === openChatWith);
+            if (user) {
+              openChat(user.username, user.id);
+              // Optionally, scroll to the accepted message in chat
+              setTimeout(() => {
+                if (openChatMessageId) {
+                  const msgElem = document.querySelector(`[data-message-id="${openChatMessageId}"]`);
+                  if (msgElem) msgElem.scrollIntoView({ behavior: 'smooth' });
+                }
+              }, 1000);
+            }
+            // Clear the keys
+            localStorage.removeItem('openChatWith');
+            localStorage.removeItem('openChatMessageId');
+          });
+        }
+      }, 800); // delay to ensure login and users are loaded
     });
 
     let chatSocket = null;
@@ -669,6 +697,7 @@
                     const messageDiv = document.createElement('div');
                     messageDiv.className = `message ${data.sender_id === window.currentUserId ? 'sent' : 'received'}`;
                     messageDiv.textContent = data.message;
+                    messageDiv.setAttribute('data-message-id', data.id);
                     chatMessages.appendChild(messageDiv);
                     chatMessages.scrollTop = chatMessages.scrollHeight;
                 }
@@ -749,10 +778,16 @@
         .then(messages => {
             console.log('Loaded chat history:', messages);
             const chatMessages = document.getElementById('chatMessages');
+            const highlightId = localStorage.getItem('openChatMessageId');
             messages.forEach(message => {
                 const messageDiv = document.createElement('div');
                 messageDiv.className = `message ${message.is_sent ? 'sent' : 'received'}`;
                 messageDiv.textContent = message.content;
+                messageDiv.setAttribute('data-message-id', message.id);
+                if (highlightId && message.id == highlightId) {
+                  messageDiv.style.backgroundColor = '#ffe082'; // highlight color
+                  setTimeout(() => { messageDiv.style.backgroundColor = ''; }, 2000);
+                }
                 chatMessages.appendChild(messageDiv);
             });
             chatMessages.scrollTop = chatMessages.scrollHeight;
