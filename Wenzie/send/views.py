@@ -10,6 +10,7 @@ from .serializers import MessageSerializer, UserSerializer
 import logging
 from django.db.models import Q
 from django.utils import timezone
+import random
 
 logger = logging.getLogger(__name__)
 
@@ -316,12 +317,21 @@ def get_chatlog_with_user(request, username):
 @permission_classes([permissions.IsAuthenticated])
 def send_new_message(request):
     content = request.data.get('content')
-    receiver_id = request.data.get('receiver_id')
-    if not content or not receiver_id:
-        return Response({'error': 'Content and receiver_id are required'}, status=400)
-    receiver = get_object_or_404(User, id=receiver_id)
+    if not content:
+        return Response({'error': 'Content is required'}, status=400)
+    sender = request.user
+    # Get all users who are already accepted with the sender (in either direction)
+    accepted_user_ids = set(
+        list(AcceptedUser.objects.filter(user=sender).values_list('accepted_user', flat=True)) +
+        list(AcceptedUser.objects.filter(accepted_user=sender).values_list('user', flat=True))
+    )
+    # Exclude the sender and already accepted users
+    eligible_users = User.objects.exclude(id__in=accepted_user_ids.union({sender.id}))
+    if not eligible_users.exists():
+        return Response({'error': 'No eligible users to send a letter to.'}, status=400)
+    receiver = random.choice(list(eligible_users))
     message = Message.objects.create(
-        sender=request.user,
+        sender=sender,
         receiver=receiver,
         content=content,
         status=Message.PENDING,

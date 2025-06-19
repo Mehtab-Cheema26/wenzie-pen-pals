@@ -937,9 +937,32 @@
       });
     }
 
+    function showToast(message) {
+      let toast = document.getElementById('toastPopup');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'toastPopup';
+        toast.style.position = 'fixed';
+        toast.style.bottom = '40px';
+        toast.style.left = '50%';
+        toast.style.transform = 'translateX(-50%)';
+        toast.style.background = '#F0CEA0';
+        toast.style.color = '#0F0F0F';
+        toast.style.padding = '16px 32px';
+        toast.style.borderRadius = '8px';
+        toast.style.fontSize = '18px';
+        toast.style.boxShadow = '0 2px 8px rgba(0,0,0,0.12)';
+        toast.style.zIndex = 9999;
+        toast.style.display = 'none';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2500);
+    }
+
     function handleMessage(messageId, action) {
       if (action === 'accept') {
-        // Get message details and open chat
         fetch(`/api/messages/${messageId}/`, {
           headers: {
             'Authorization': 'Token ' + window.authToken
@@ -947,7 +970,6 @@
         })
         .then(response => response.json())
         .then(message => {
-          // Update message status to accepted
           fetch(`/api/messages/${messageId}/accept/`, {
             method: 'POST',
             headers: {
@@ -957,22 +979,20 @@
             }
           })
           .then(() => {
-            // Open chat with the sender
-            openChat(message.sender_username, messageId);
             // Remove the message from notifications
             const messageCard = document.querySelector(`[data-message-id="${messageId}"]`);
             if (messageCard) {
               messageCard.remove();
             }
             // Update notification count
-            const currentCount = parseInt(document.getElementById('notificationBadge').textContent);
+            const badge = document.getElementById('notificationBadge');
+            const currentCount = parseInt(badge.textContent);
             const newCount = Math.max(0, currentCount - 1);
-            document.getElementById('notificationBadge').textContent = newCount;
-            document.getElementById('notificationBadge').style.display = newCount > 0 ? 'block' : 'none';
-            // Auto-refresh inbox if function exists
-            if (typeof window.loadConversations === 'function') {
-              window.loadConversations();
-            }
+            badge.textContent = newCount;
+            badge.style.display = newCount > 0 ? 'block' : 'none';
+            // Show toast
+            showToast(`You accepted the message from ${message.sender_username || message.sender}`);
+            // Do NOT set localStorage or open chat
           });
         });
       } else if (action === 'reject') {
@@ -991,13 +1011,17 @@
             messageCard.remove();
           }
           // Update notification count
-          const currentCount = parseInt(document.getElementById('notificationBadge').textContent);
+          const badge = document.getElementById('notificationBadge');
+          const currentCount = parseInt(badge.textContent);
           const newCount = Math.max(0, currentCount - 1);
-          document.getElementById('notificationBadge').textContent = newCount;
-          document.getElementById('notificationBadge').style.display = newCount > 0 ? 'block' : 'none';
+          badge.textContent = newCount;
+          badge.style.display = newCount > 0 ? 'block' : 'none';
+          // Show toast
+          showToast(`You rejected the message from ${message.sender_username || message.sender}`);
+          // Do NOT set localStorage or open chat
         });
       }
     }
   </script>
 </body>
-</html> 
+</html>

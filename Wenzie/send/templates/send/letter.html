@@ -401,6 +401,7 @@
   </div>
 
   <div class="typing-area" contenteditable="true" id="editor" oninput="enforceCharLimit()" onkeydown="enforceCharLimit()"></div>
+  <div id="placeholder" class="placeholder">Write your letter here...</div>
   <div style="text-align:center; margin-top:10px; color:#666; font-size:14px;">
     <span id="charCount">0</span>/250 characters
   </div>
@@ -619,9 +620,32 @@
       });
     }
 
+    function showToast(message) {
+      let toast = document.getElementById('toastPopup');
+      if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'toastPopup';
+        toast.style.position = 'fixed';
+        toast.style.bottom = '40px';
+        toast.style.left = '50%';
+        toast.style.transform = 'translateX(-50%)';
+        toast.style.background = '#F0CEA0';
+        toast.style.color = '#0F0F0F';
+        toast.style.padding = '16px 32px';
+        toast.style.borderRadius = '8px';
+        toast.style.fontSize = '18px';
+        toast.style.boxShadow = '0 2px 8px rgba(0,0,0,0.12)';
+        toast.style.zIndex = 9999;
+        toast.style.display = 'none';
+        document.body.appendChild(toast);
+      }
+      toast.textContent = message;
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2500);
+    }
+
     function handleMessage(messageId, action) {
       if (action === 'accept') {
-        // Get message details and open chat
         fetch(`/api/messages/${messageId}/`, {
           headers: {
             'Authorization': 'Token ' + window.authToken
@@ -629,7 +653,6 @@
         })
         .then(response => response.json())
         .then(message => {
-          // Update message status to accepted
           fetch(`/api/messages/${messageId}/accept/`, {
             method: 'POST',
             headers: {
@@ -639,10 +662,20 @@
             }
           })
           .then(() => {
-            // Store sender info in localStorage and redirect to inbox
-            localStorage.setItem('openChatWith', message.sender_username);
-            localStorage.setItem('openChatMessageId', messageId);
-            window.location.href = '/inbox/';
+            // Remove the message from notifications
+            const messageCard = document.querySelector(`[data-message-id="${messageId}"]`);
+            if (messageCard) {
+              messageCard.remove();
+            }
+            // Update notification count
+            const badge = document.getElementById('notificationBadge');
+            const currentCount = parseInt(badge.textContent);
+            const newCount = Math.max(0, currentCount - 1);
+            badge.textContent = newCount;
+            badge.style.display = newCount > 0 ? 'block' : 'none';
+            // Show toast
+            showToast(`You accepted the message from ${message.sender_username || message.sender}`);
+            // Do NOT set localStorage or open chat
           });
         });
       } else if (action === 'reject') {
@@ -896,13 +929,13 @@
         return response.json();
       })
       .then(data => {
-        alert('Letter sent successfully to a random user!');
+        showToast('Your letter was sent to a random user!');
         editor.innerText = '';
         updatePlaceholder();
       })
       .catch(error => {
         console.error('Error sending letter:', error);
-        alert('Failed to send letter. Please try again.');
+        showToast('Failed to send letter. Please try again.');
       });
     }
 
