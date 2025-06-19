@@ -26,5 +26,7 @@ urlpatterns = [
     path('notifications/<int:notification_id>/read/', views.mark_notification_read, name='mark-notification-read'),
     path('notifications/read-all/', views.mark_all_notifications_read, name='mark-all-notifications-read'),
     path('messages/chatlog/<str:username>/', views.get_chatlog_with_user, name='chatlog-with-user'),
+    path('messages/unread_chat_senders/', views.get_unread_chat_senders, name='unread-chat-senders'),
+    path('messages/mark_chat_with_user_read/<str:username>/', views.mark_chat_with_user_read, name='mark-chat-with-user-read'),
     path('', include(router.urls)),
 ] 

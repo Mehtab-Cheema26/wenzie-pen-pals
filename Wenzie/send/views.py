@@ -374,3 +374,34 @@ def register_view(request):
             return render(request, 'send/register.html')
     
     return render(request, 'send/register.html')
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def get_unread_chat_senders(request):
+    # Get all users who have sent unread chat messages to the current user
+    unread_senders = (
+        Message.objects.filter(
+            receiver=request.user,
+            is_read=False,
+            message_type=Message.CHAT
+        )
+        .values_list('sender__username', flat=True)
+        .distinct()
+    )
+    return Response({'unread_senders': list(unread_senders)})
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def mark_chat_with_user_read(request, username):
+    # Mark all chat messages from the given user to the current user as read
+    try:
+        sender = User.objects.get(username=username)
+    except User.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
+    Message.objects.filter(
+        sender=sender,
+        receiver=request.user,
+        is_read=False,
+        message_type=Message.CHAT
+    ).update(is_read=True)
+    return Response({'status': 'success'})

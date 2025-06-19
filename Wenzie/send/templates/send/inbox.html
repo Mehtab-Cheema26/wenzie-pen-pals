@@ -325,15 +325,24 @@
     }
     /* Notification styles */
     .notification-badge {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 20px;
+      height: 20px;
       background-color: #f44336;
       color: white;
       border-radius: 50%;
-      padding: 2px 8px;
-      font-size: 14px;
-      position: absolute;
-      top: -8px;
-      right: -8px;
       display: none;
+      z-index: 2;
+      font-size: 13px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+      padding: 0;
+      line-height: 20px;
     }
     .main-button.notification-button {
       position: relative;
@@ -409,6 +418,20 @@
     .reject-button:hover {
       background-color: #da190b;
     }
+    .user-item.unread-chat {
+      background-color: #fff3cd !important;
+      border-color: #f44336 !important;
+      position: relative;
+    }
+    .unread-exclamation {
+      color: #f44336;
+      font-weight: bold;
+      margin-left: 10px;
+      font-size: 20px;
+    }
+    #inboxButton {
+      position: relative;
+    }
   </style>
 </head>
 <body>
@@ -425,7 +448,10 @@
     <button id="loginButton" class="login-button" onclick="openLoginModal()">Login</button>
   </header>
   <div class="main-buttons">
-    <button class="main-button" onclick="location.href='/inbox/'">Inbox</button>
+    <button class="main-button" id="inboxButton" style="position: relative;">
+      Inbox
+      <span id="inboxNotificationBadge" class="notification-badge"></span>
+    </button>
     <button class="main-button notification-button" onclick="showNotifications()">
       Notifications
       <span id="notificationBadge" class="notification-badge">0</span>
@@ -834,34 +860,52 @@
         document.getElementById('usersList').innerHTML = '<div class="no-messages">Please log in to see users.</div>';
         return;
       }
-      fetch('/api/users/', {
-        headers: {
-          'Authorization': 'Token ' + window.authToken
-        }
+      // Fetch unread chat senders first
+      fetch('/api/messages/unread_chat_senders/', {
+        headers: { 'Authorization': 'Token ' + window.authToken }
       })
       .then(response => response.json())
-      .then(users => {
-        const usersList = document.getElementById('usersList');
-        if (!users.length) {
-          usersList.innerHTML = `
-            <div class="no-messages">
-              <p>No users found.</p>
-            </div>
-          `;
-          return;
-        }
-        // Filter out current user and create user list
-        const filteredUsers = users.filter(user => user.username !== window.loggedInUsername);
-        usersList.innerHTML = filteredUsers.map(user => `
-          <div class="user-item">
-            <span class="user-name">${user.username}</span>
-            <button class="chat-button" onclick="openChat('${user.username}', ${user.id})">Chat</button>
-          </div>
-        `).join('');
-      })
-      .catch(error => {
-        console.error('Error loading users:', error);
-        document.getElementById('usersList').innerHTML = '<div class="no-messages">Error loading users. Please try again.</div>';
+      .then(unreadData => {
+        const unreadSenders = unreadData.unread_senders || [];
+        // Now fetch users
+        fetch('/api/users/', {
+          headers: { 'Authorization': 'Token ' + window.authToken }
+        })
+        .then(response => response.json())
+        .then(users => {
+          const usersList = document.getElementById('usersList');
+          if (!users.length) {
+            usersList.innerHTML = `
+              <div class="no-messages">
+                <p>No users found.</p>
+              </div>
+            `;
+            return;
+          }
+          // Filter out current user and create user list
+          const filteredUsers = users.filter(user => user.username !== window.loggedInUsername);
+          usersList.innerHTML = filteredUsers.map(user => {
+            const isUnread = unreadSenders.includes(user.username);
+            return `
+              <div class="user-item${isUnread ? ' unread-chat' : ''}" data-username="${user.username}">
+                <span class="user-name">${user.username}</span>
+                ${isUnread ? '<span class="unread-exclamation">!</span>' : ''}
+                <button class="chat-button" onclick="openChatWithRead('${user.username}', ${user.id})">Chat</button>
+              </div>
+            `;
+          }).join('');
+          // Show/hide inbox notification dot
+          const inboxDot = document.getElementById('inboxNotificationBadge');
+          if (unreadSenders.length > 0) {
+            inboxDot.style.display = 'block';
+          } else {
+            inboxDot.style.display = 'none';
+          }
+        })
+        .catch(error => {
+          console.error('Error loading users:', error);
+          document.getElementById('usersList').innerHTML = '<div class="no-messages">Error loading users. Please try again.</div>';
+        });
       });
     }
 
@@ -1022,6 +1066,53 @@
         });
       }
     }
+
+    function openChatWithRead(partnerName, partnerId) {
+      // Mark chat as read before opening
+      fetch(`/api/messages/mark_chat_with_user_read/${partnerName}/`, {
+        method: 'POST',
+        headers: { 'Authorization': 'Token ' + window.authToken, 'X-CSRFToken': getCookie('csrftoken') }
+      })
+      .then(() => {
+        // Remove highlight from user item
+        const userItem = document.querySelector(`.user-item[data-username='${partnerName}']`);
+        if (userItem) {
+          userItem.classList.remove('unread-chat');
+          const ex = userItem.querySelector('.unread-exclamation');
+          if (ex) ex.remove();
+        }
+        // Hide inbox dot if no more unread
+        loadUsers();
+        // Open chat
+        openChat(partnerName, partnerId);
+      });
+    }
+
+    function updateInboxNotificationBadge() {
+      if (!window.loggedInUsername || !window.authToken) {
+        const badge = document.getElementById('inboxNotificationBadge');
+        badge.style.display = 'none';
+        badge.textContent = '';
+        return;
+      }
+      fetch('/api/messages/unread_chat_senders/', {
+        headers: { 'Authorization': 'Token ' + window.authToken }
+      })
+      .then(response => response.json())
+      .then(unreadData => {
+        const unreadSenders = unreadData.unread_senders || [];
+        const badge = document.getElementById('inboxNotificationBadge');
+        if (unreadSenders.length > 0) {
+          badge.textContent = unreadSenders.length;
+          badge.style.display = 'flex';
+        } else {
+          badge.style.display = 'none';
+          badge.textContent = '';
+        }
+      });
+    }
+    window.addEventListener('DOMContentLoaded', updateInboxNotificationBadge);
+    setInterval(updateInboxNotificationBadge, 1);
   </script>
 </body>
 </html>
