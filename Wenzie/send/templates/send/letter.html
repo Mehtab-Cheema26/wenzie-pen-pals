@@ -195,7 +195,7 @@
       text-decoration: underline;
     }
 
-    .notification-badge, #inboxNotificationBadge {
+    .notification-badge {
       position: absolute;
       top: 0;
       right: 0;
@@ -206,8 +206,10 @@
       font-size: 12px;
       display: none;
       z-index: 2;
-      min-width: 20px;
       text-align: center;
+      min-width: 16px;
+      height: 16px;
+      line-height: 12px;
     }
 
     .notification-button {
@@ -391,19 +393,26 @@
       position: absolute;
       top: -8px;
       right: -8px;
+      width: 20px;
+      height: 20px;
       background-color: #f44336;
       color: white;
       border-radius: 50%;
-      padding: 2px 8px;
-      font-size: 14px;
-      display: none;
       z-index: 2;
+      font-size: 13px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+      padding: 0;
+      display: none; /* Will be changed to 'flex' by JS */
     }
   </style>
 </head>
 <body>
   <header>
-    <div>Penpal</div>
+    <div>Pigen</div>
     <div id="userSection" class="user-section" style="display: none;">
       <span class="user-greeting">Welcome, <span id="usernameDisplay"></span>!</span>
       <button class="logout-button" onclick="handleLogout()">Logout</button>
@@ -998,13 +1007,16 @@
         const badge = document.getElementById('inboxNotificationBadge');
         if (unreadSenders.length > 0) {
           badge.textContent = unreadSenders.length;
-          badge.style.display = 'block';
+          badge.style.display = 'flex';
         } else {
           badge.style.display = 'none';
         }
       });
     }
-    window.addEventListener('DOMContentLoaded', updateInboxNotificationBadge);
+    setTimeout(() => {
+      updateInboxNotificationBadge(); // First update after 1 second
+      setInterval(updateInboxNotificationBadge, 10000); // Every 10 seconds after that
+    }, 100); 
   </script>
 </body>
 </html> 

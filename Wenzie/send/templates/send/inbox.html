@@ -436,7 +436,7 @@
 </head>
 <body>
   <header>
-    <div>Penpal</div>
+    <div>Pigen</div>
     <div id="userSection" class="user-section" style="display: none;">
       <span class="user-greeting">Welcome, <span id="usernameDisplay"></span>!</span>
       <!-- <button class="notification-button" onclick="showNotifications()">
@@ -1111,8 +1111,10 @@
         }
       });
     }
-    window.addEventListener('DOMContentLoaded', updateInboxNotificationBadge);
-    setInterval(updateInboxNotificationBadge, 1);
+    setTimeout(() => {
+      updateInboxNotificationBadge(); // First update after 1 second
+      setInterval(updateInboxNotificationBadge, 10000); // Every 10 seconds after that
+    }, 100); 
   </script>
 </body>
 </html>
