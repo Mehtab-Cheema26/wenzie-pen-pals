@@ -42,7 +42,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'send',
+    'Wenzie.send',
     'rest_framework',
     'rest_framework.authtoken',
     'channels',
