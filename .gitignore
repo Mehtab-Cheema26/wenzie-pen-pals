@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyo
 *.so
 .Python
 build/
@@ -25,12 +26,17 @@ wheels/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+*.sqlite3
+.env
+.env.*
+*.env
 media/
 
 # Virtual Environment
 venv/
 env/
 ENV/
+.venv/
 
 # IDE
 .idea/
@@ -41,3 +47,5 @@ ENV/
 # OS
 .DS_Store
 Thumbs.db 
+
+staticfiles/
