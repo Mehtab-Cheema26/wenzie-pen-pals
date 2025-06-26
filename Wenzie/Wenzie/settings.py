@@ -156,7 +156,7 @@ CHANNEL_LAYERS = {
 
 
 # Allow all hosts for development
-ALLOWED_HOSTS = ['Pigen.onrender.com']
+ALLOWED_HOSTS = ['wenzie.onrender.com']
 DEBUG = False
 CORS_ALLOW_ALL_ORIGINS = True
 CSRF_TRUSTED_ORIGINS = ['http://localhost:8000', 'http://127.0.0.1:8000']
