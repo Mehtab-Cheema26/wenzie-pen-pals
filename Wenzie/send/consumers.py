@@ -1,128 +1,71 @@
 import json
-from channels.generic.websocket import AsyncWebsocketConsumer
+from urllib.parse import parse_qs
+
 from channels.db import database_sync_to_async
-from django.contrib.auth.models import User
-from .models import Message
+from channels.generic.websocket import JsonWebsocketConsumer
 from channels.middleware import BaseMiddleware
-from channels.auth import AuthMiddlewareStack
+from asgiref.sync import async_to_sync
 from django.contrib.auth.models import AnonymousUser
 from rest_framework.authtoken.models import Token
-import logging
+from rest_framework.exceptions import APIException
 
-logger = logging.getLogger(__name__)
+from .chat import contacts_for, room_name, send_chat
+
 
 class TokenAuthMiddleware(BaseMiddleware):
+    """Keep token-authenticated clients compatible alongside Django web sessions."""
+
     async def __call__(self, scope, receive, send):
-        try:
-            # Get the token from the query string
-            query_string = scope.get('query_string', b'').decode()
-            query_params = dict(q.split('=') for q in query_string.split('&') if q)
-            token_key = query_params.get('token', None)
-            
-            if token_key:
-                # Get the user from the token
-                user = await self.get_user(token_key)
-                if user:
-                    scope['user'] = user
-                    return await super().__call__(scope, receive, send)
-            
-            scope['user'] = AnonymousUser()
-            return await super().__call__(scope, receive, send)
-        except Exception as e:
-            logger.error(f"Error in TokenAuthMiddleware: {str(e)}")
-            scope['user'] = AnonymousUser()
-            return await super().__call__(scope, receive, send)
+        query = parse_qs(scope.get("query_string", b"").decode("ascii", errors="replace"))
+        token = query.get("token", [None])[0]
+        if token:
+            user = await self.get_user(token)
+            scope = {**scope, "user": user or AnonymousUser()}
+        return await super().__call__(scope, receive, send)
 
     @database_sync_to_async
-    def get_user(self, token_key):
-        try:
-            token = Token.objects.get(key=token_key)
-            return token.user
-        except Token.DoesNotExist:
-            return None
+    def get_user(self, key):
+        token = Token.objects.select_related("user").filter(key=key, user__is_active=True).first()
+        return token.user if token else None
 
-class ChatConsumer(AsyncWebsocketConsumer):
-    async def connect(self):
+
+class ChatConsumer(JsonWebsocketConsumer):
+    def connect(self):
         self.user = self.scope["user"]
         if not self.user.is_authenticated:
-            await self.close()
+            self.close(code=4401)
             return
+        partner_id = self.scope["url_route"]["kwargs"]["thread_id"]
+        self.partner = contacts_for(self.user).filter(pk=partner_id, is_active=True).first()
+        if not self.partner:
+            self.close(code=4403)
+            return
+        self.room = room_name(self.user.pk, self.partner.pk)
+        async_to_sync(self.channel_layer.group_add)(self.room, self.channel_name)
+        self.accept()
 
-        # Get thread_id from URL
-        self.thread_id = self.scope['url_route']['kwargs']['thread_id']
-        
-        # Join room group
-        self.room_group_name = f"chat_{self.thread_id}"
-        await self.channel_layer.group_add(
-            self.room_group_name,
-            self.channel_name
-        )
-        await self.accept()
-        logger.info(f"WebSocket connected for user {self.user.username} to thread {self.thread_id}")
+    def disconnect(self, close_code):
+        if hasattr(self, "room"):
+            async_to_sync(self.channel_layer.group_discard)(self.room, self.channel_name)
 
-    async def disconnect(self, close_code):
-        # Leave room group
-        await self.channel_layer.group_discard(
-            self.room_group_name,
-            self.channel_name
-        )
-        logger.info(f"WebSocket disconnected for user {self.user.username} from thread {self.thread_id}")
-
-    async def receive(self, text_data):
+    def receive(self, text_data=None, bytes_data=None, **kwargs):
         try:
-            text_data_json = json.loads(text_data)
-            message = text_data_json["message"]
-            receiver_id = text_data_json["receiver_id"]
-
-            logger.info(f"Received message from {self.user.username} to user {receiver_id}: {message}")
-
-            # Save message to database
-            await self.save_message(message, receiver_id)
-
-            # Send message to room group
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    "type": "chat_message",
-                    "message": message,
-                    "sender_id": self.user.id,
-                    "sender_username": self.user.username,
-                    "thread_id": self.thread_id
-                }
-            )
-        except Exception as e:
-            logger.error(f"Error in receive: {str(e)}")
-
-    async def chat_message(self, event):
+            payload = json.loads(text_data or "")
+        except ValueError:
+            self.send_json({"error": "Enter a valid chat message."})
+            return
+        if not isinstance(payload, dict) or (
+            str(payload.get("receiver_id", self.partner.pk)) != str(self.partner.pk)
+        ):
+            self.send_json({"error": "Choose the contact for this conversation."})
+            return
         try:
-            message = event["message"]
-            sender_id = event["sender_id"]
-            sender_username = event["sender_username"]
-            thread_id = event["thread_id"]
+            send_chat(self.user, self.partner, payload.get("message"))
+        except APIException as error:
+            detail = error.detail
+            self.send_json({"error": detail.get("error") if isinstance(detail, dict) else detail})
 
-            # Send message to WebSocket
-            await self.send(text_data=json.dumps({
-                "message": message,
-                "sender_id": sender_id,
-                "sender_username": sender_username,
-                "thread_id": thread_id
-            }))
-            logger.info(f"Sent message from {sender_username} to WebSocket")
-        except Exception as e:
-            logger.error(f"Error in chat_message: {str(e)}")
-
-    @database_sync_to_async
-    def save_message(self, message, receiver_id):
-        try:
-            receiver = User.objects.get(id=receiver_id)
-            Message.objects.create(
-                sender=self.user,
-                receiver=receiver,
-                content=message,
-                message_type=Message.CHAT,
-                status=Message.ACCEPTED
-            )
-            logger.info(f"Saved message from {self.user.username} to {receiver.username}")
-        except Exception as e:
-            logger.error(f"Error saving message: {str(e)}")
-            raise e 
+    def chat_message(self, event):
+        payload = {key: value for key, value in event.items() if key != "type"}
+        payload["thread_id"] = str(self.partner.pk)
+        self.send_json(payload)

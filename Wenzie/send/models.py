@@ -35,6 +35,13 @@ class Message(models.Model):
     class Meta:
         ordering = ['timestamp']
 
+    @classmethod
+    def pending_for(cls, user):
+        return cls.objects.filter(
+            receiver=user, status=cls.PENDING,
+            message_type=cls.LETTER, sender__isnull=False,
+        )
+
     def __str__(self):
         if self.is_bot_message:
             return f"Bot: {self.content[:50]}"

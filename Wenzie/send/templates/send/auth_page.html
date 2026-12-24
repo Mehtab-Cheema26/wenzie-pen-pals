@@ -1,0 +1,33 @@
+{% extends "send/base.html" %}
+{% load static %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'send/auth.css' %}">{% endblock %}
+{% block content %}
+<section class="auth-panel" aria-labelledby="auth-heading">
+  <div class="auth-art" aria-hidden="true"><img src="{% static 'send/postal-art.webp' %}" alt=""></div>
+  <div class="auth-body">
+    <h1 id="auth-heading">{% block heading %}{% endblock %}</h1>
+    <p class="auth-intro">{% block introduction %}{% endblock %}</p>
+    <form method="post" class="auth-form">
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="auth-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          <div class="auth-input">
+            {{ field }}
+            {% if field.field.widget.input_type == 'password' %}
+              <button class="show-password" type="button" aria-label="Show {{ field.label|lower }}" aria-controls="{{ field.id_for_label }}" aria-pressed="false" hidden>Show</button>
+            {% endif %}
+          </div>
+          {% if field.errors %}{{ field.errors }}{% endif %}
+          {% if field.help_text %}<div class="field-hint" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <button class="auth-submit" type="submit">{% block submit_label %}{% endblock %}<span aria-hidden="true">→</span></button>
+    </form>
+    <p class="auth-switch">{% block alternate %}{% endblock %}</p>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'send/auth.js' %}"></script>{% endblock %}

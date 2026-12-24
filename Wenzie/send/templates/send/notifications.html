@@ -1,147 +1,53 @@
-{% extends 'send/base.html' %}
-
+{% extends "send/base.html" %}
+{% load static %}
+{% block title %}Incoming letters{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'send/letters.css' %}">
+{% endblock %}
 {% block content %}
-<div class="container" style="margin-top: 100px;">
-    <div class="row">
-        <div class="col-md-12">
-            <h2 style="color: #0F0F0F; font-family: 'Avenir Next LT Pro', sans-serif;">New Letters</h2>
-            <div id="newLetters" class="message-list">
-                <!-- New letters will be populated here -->
-            </div>
-        </div>
+<div class="mail-page incoming-page">
+  <header class="incoming-heading">
+    <div>
+      <h1>Incoming <em>letters</em></h1>
+      <p>Read your introductions. Accept a letter to start a conversation with its sender.</p>
     </div>
+    <button id="incoming-refresh" type="button" class="mail-button mail-button-paper">Refresh <span class="refresh-symbol" aria-hidden="true">↻</span></button>
+  </header>
+  <section id="incoming-mail" class="incoming-stack" data-url="{% url 'message-list' %}"
+           data-accept-url="{% url 'accept-message' 0 %}" data-decline-url="{% url 'decline-message' 0 %}"
+           data-inbox="{% url 'inbox' %}" aria-label="Letters awaiting your decision">
+    {% csrf_token %}
+    <div id="decision-result" class="decision-result" role="status" tabindex="-1"></div>
+    <p id="incoming-status" class="mail-muted" role="status">Loading incoming letters…</p>
+    <div class="incoming-list" id="incoming-list"></div>
+    <div class="mail-empty" id="incoming-empty" hidden>
+      <span class="empty-envelope" aria-hidden="true"><i class="mail-envelope"></i></span>
+      <h2>No pending letters</h2>
+      <p>New introductions will arrive here. You can send one of your own in the meantime.</p>
+      <a class="mail-button mail-button-ink" href="{% url 'letter' %}#letter-body">Write a letter <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+  <template id="incoming-card">
+    <article class="incoming-card">
+      <header class="incoming-byline">
+        <span class="sender-initial" aria-hidden="true"></span>
+        <div>
+          <h2 class="letter-sender"></h2>
+          <time class="letter-date"></time>
+        </div>
+      </header>
+      <p class="letter-content"></p>
+      <p class="decision-prompt" hidden>Decline this introduction and remove it from Incoming?</p>
+      <div class="letter-actions">
+        <button class="mail-button mail-button-ink accept-letter" type="button">Accept letter</button>
+        <button class="mail-button mail-button-paper decline-letter" type="button">Decline</button>
+      </div>
+      <p class="mail-feedback letter-error" role="status"></p>
+    </article>
+  </template>
+  <noscript><p class="mail-feedback">Enable JavaScript to read and respond to introductions.</p></noscript>
 </div>
-
-<script>
-function loadNewLetters() {
-    fetch('/api/messages/')
-        .then(response => response.json())
-        .then(messages => {
-            const newLettersDiv = document.getElementById('newLetters');
-            newLettersDiv.innerHTML = messages.map(message => `
-                <div class="message-item">
-                    <div class="message-header">
-                        <strong>From: ${message.sender_username}</strong>
-                        <span class="timestamp">${new Date(message.timestamp).toLocaleString()}</span>
-                    </div>
-                    <div class="message-content">${message.content}</div>
-                    <div class="message-actions">
-                        <button onclick="acceptMessage(${message.id})" class="btn btn-success">Accept</button>
-                        <button onclick="declineMessage(${message.id})" class="btn btn-danger">Decline</button>
-                    </div>
-                </div>
-            `).join('');
-        });
-}
-
-function acceptMessage(messageId) {
-    fetch(`/api/messages/${messageId}/accept/`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCookie('csrftoken')
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.status === 'message accepted') {
-            loadNewLetters();
-        }
-    });
-}
-
-function declineMessage(messageId) {
-    fetch(`/api/messages/${messageId}/decline/`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRFToken': getCookie('csrftoken')
-        }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.status === 'message declined') {
-            loadNewLetters();
-        }
-    });
-}
-
-// Load new letters when page loads
-document.addEventListener('DOMContentLoaded', loadNewLetters);
-
-// Refresh new letters every 30 seconds
-setInterval(loadNewLetters, 30000);
-</script>
-
-<style>
-body {
-    background-color: #FFF7EC !important;
-    font-family: 'Avenir Next LT Pro', sans-serif;
-}
-
-.message-list {
-    margin-top: 20px;
-}
-
-.message-item {
-    border: 1px solid #F0CEA0;
-    padding: 15px;
-    margin-bottom: 15px;
-    border-radius: 5px;
-    background-color: #FFF7EC;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.message-header {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 10px;
-    color: #0F0F0F;
-}
-
-.timestamp {
-    color: #666;
-    font-size: 0.9em;
-}
-
-.message-content {
-    margin: 10px 0;
-    white-space: pre-wrap;
-    color: #0F0F0F;
-}
-
-.message-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 10px;
-}
-
-.btn {
-    padding: 8px 20px;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
-    font-family: 'Avenir Next LT Pro', sans-serif;
-    transition: background-color 0.3s;
-}
-
-.btn-success {
-    background-color: #F0CEA0;
-    color: #0F0F0F;
-}
-
-.btn-success:hover {
-    background-color: #E8C08F;
-}
-
-.btn-danger {
-    background-color: #FFF7EC;
-    color: #0F0F0F;
-    border: 1px solid #F0CEA0;
-}
-
-.btn-danger:hover {
-    background-color: #F0CEA0;
-}
-</style>
-{% endblock %} 
+{% endblock %}
+{% block scripts %}
+<script defer src="{% static 'send/letters.js' %}"></script>
+{% endblock %}

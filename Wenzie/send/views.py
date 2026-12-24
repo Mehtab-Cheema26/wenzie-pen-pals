@@ -1,407 +1,297 @@
-from django.shortcuts import render, get_object_or_404, redirect
-from rest_framework import viewsets, permissions, status
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
+from collections.abc import Mapping
+
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.contrib.auth import login
-from django.contrib import messages
-from .models import Message, Notification, AcceptedUser
-from .serializers import MessageSerializer, UserSerializer
-import logging
+from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
-import random
+from django.shortcuts import render
+from django.views.decorators.csrf import ensure_csrf_cookie
+from rest_framework import serializers, viewsets
+from rest_framework.decorators import api_view
+from rest_framework.exceptions import ParseError
+from rest_framework.generics import get_object_or_404
+from rest_framework.response import Response
 
-logger = logging.getLogger(__name__)
+from .chat import contacts_for, message_text, send_chat
+from .models import AcceptedUser, Message, Notification
+from .serializers import MessageSerializer, UserSerializer
 
-# Create your views here.
 
-class MessageViewSet(viewsets.ModelViewSet):
+def messages_with_people():
+    return Message.objects.select_related("sender", "receiver")
+
+
+def between(first, second):
+    return Q(sender=first, receiver=second) | Q(sender=second, receiver=first)
+
+
+def form_data(request):
+    if not isinstance(request.data, Mapping):
+        raise ParseError("Send a JSON object or form fields.")
+    return request.data
+
+
+def outgoing_data(message):
+    return {
+        "id": message.pk,
+        "content": message.content,
+        "sender": message.sender.username,
+        "receiver": message.receiver.username,
+        "timestamp": message.timestamp,
+        "status": message.status,
+        "message_type": message.message_type,
+        "is_sent": True,
+    }
+
+
+@transaction.atomic
+def post_letter(sender, content):
+    content = message_text(content)
+    pending = Message.objects.filter(status=Message.PENDING, message_type=Message.LETTER)
+    eligible = User.objects.filter(is_active=True).exclude(pk=sender.pk).exclude(
+        pk__in=contacts_for(sender).values("pk")
+    ).exclude(
+        pk__in=pending.filter(sender=sender, receiver__isnull=False).values("receiver_id")
+    ).exclude(
+        pk__in=pending.filter(receiver=sender, sender__isnull=False).values("sender_id")
+    )
+    receiver = eligible.order_by("?").first()
+    if receiver is None:
+        return Response({"error": "No new pen pals are available right now. Try again later."}, status=400)
+    letter = Message.objects.create(sender=sender, receiver=receiver, content=content)
+    Notification.objects.create(user=receiver, message=letter)
+    return Response(outgoing_data(letter))
+
+
+class MessageViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MessageSerializer
-    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        return Message.objects.filter(receiver=user, status=Message.PENDING).order_by('-timestamp')
+        return Message.pending_for(self.request.user).select_related("sender", "receiver").order_by("-timestamp", "-pk")
 
-    def perform_create(self, serializer):
-        serializer.save(sender=self.request.user)
+    def create(self, request):
+        return post_letter(request.user, form_data(request).get("content"))
 
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
+
+@api_view(["POST"])
+def send_new_message(request):
+    return post_letter(request.user, form_data(request).get("content"))
+
+
+@api_view(["GET"])
 def get_unread_messages(request):
-    messages = Message.objects.filter(receiver=request.user, is_read=False).order_by('-timestamp')
-    serializer = MessageSerializer(messages, many=True)
-    return Response(serializer.data)
+    rows = messages_with_people().filter(receiver=request.user, is_read=False).order_by("-timestamp", "-pk")
+    return Response(MessageSerializer(rows, many=True).data)
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
+
+@api_view(["POST"])
 def mark_message_as_read(request, message_id):
-    try:
-        message = Message.objects.get(id=message_id, receiver=request.user)
-        message.is_read = True
-        message.save()
-        return Response({'status': 'message marked as read'})
-    except Message.DoesNotExist:
-        return Response({'error': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
+    updated = Message.objects.filter(pk=message_id, receiver=request.user).update(is_read=True)
+    if not updated:
+        return Response({"error": "Message not found."}, status=404)
+    return Response({"status": "message marked as read"})
 
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
+
+@api_view(["GET"])
 def get_sent_messages(request):
-    messages = Message.objects.filter(sender=request.user).order_by('-timestamp')
-    serializer = MessageSerializer(messages, many=True)
-    return Response(serializer.data)
+    rows = messages_with_people().filter(sender=request.user)
+    message_type = request.query_params.get("message_type")
+    if message_type in (Message.LETTER, Message.CHAT):
+        rows = rows.filter(message_type=message_type)
+    return Response(MessageSerializer(rows.order_by("-timestamp", "-pk"), many=True).data)
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def accept_message(request, message_id):
-    try:
-        logger.info(f"Attempting to accept message {message_id} for user {request.user}")
-        message = Message.objects.get(id=message_id, receiver=request.user, status=Message.PENDING)
-        message.status = Message.ACCEPTED
-        message.save()
-        
-        # Add users to each other's accepted lists
-        sender = message.sender
-        receiver = request.user
-        
-        # Add sender to receiver's accepted list
-        AcceptedUser.objects.get_or_create(user=receiver, accepted_user=sender)
-        # Add receiver to sender's accepted list
-        AcceptedUser.objects.get_or_create(user=sender, accepted_user=receiver)
-        
-        logger.info(f"Message {message_id} accepted successfully")
-        return Response({
-            'status': 'message accepted',
-            'message_id': message.id,
-            'sender_username': message.sender.username,
-            'sender': message.sender.id,
-            'content': message.content,
-            'timestamp': message.timestamp
-        })
-    except Message.DoesNotExist:
-        logger.error(f"Message not found or not authorized: {message_id}")
-        return Response({'error': 'Message not found or not authorized'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
-        logger.error(f"Error accepting message: {str(e)}")
-        return Response({'error': 'Failed to accept message'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def decline_message(request, message_id):
-    try:
-        message = Message.objects.get(id=message_id, receiver=request.user, status=Message.PENDING)
-        message.status = Message.DECLINED
-        message.save()
-        return Response({'status': 'message declined'})
-    except Message.DoesNotExist:
-        return Response({'error': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def respond_to_message(request, message_id):
-    try:
-        message = Message.objects.get(id=message_id, receiver=request.user, status=Message.ACCEPTED)
-        message.response = request.data.get('response', '')
-        message.save()
-        return Response({'status': 'response sent'})
-    except Message.DoesNotExist:
-        return Response({'error': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
-
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_accepted_messages(request):
-    try:
-        logger.info(f"Getting accepted messages for user: {request.user}")
-        messages = Message.objects.filter(
-            Q(sender=request.user) | Q(receiver=request.user),
-            status=Message.ACCEPTED
-        ).select_related('sender', 'receiver').order_by('-timestamp')[:20]
-        logger.info(f"Found {messages.count()} accepted messages")
-        messages_data = []
-        for message in messages:
-            message_data = {
-                'id': message.id,
-                'content': message.content,
-                'timestamp': message.timestamp,
-                'sender': message.sender.id,
-                'receiver': message.receiver.id,
-                'sender_username': message.sender.username,
-                'receiver_username': message.receiver.username,
-                'is_sent': message.sender == request.user
-            }
-            messages_data.append(message_data)
-            logger.debug(f"Message data: {message_data}")
-        logger.info(f"Returning {len(messages_data)} messages")
-        return Response(messages_data)
-    except Exception as e:
-        logger.error(f"Error in get_accepted_messages: {str(e)}")
-        return Response(
-            {'error': 'Failed to load messages', 'detail': str(e)}, 
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR
-        )
-
-def letter_view(request):
-    return render(request, 'send/letter.html')
-
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_users(request):
-    # Get all accepted users for the current user
-    accepted_users = AcceptedUser.objects.filter(user=request.user).values_list('accepted_user', flat=True)
-    users = User.objects.filter(id__in=accepted_users).exclude(id=request.user.id)
-    serializer = UserSerializer(users, many=True)
-    return Response(serializer.data)
-
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_all_users(request):
-    # Get all users for message sending
-    users = User.objects.all().exclude(id=request.user.id)
-    serializer = UserSerializer(users, many=True)
-    return Response(serializer.data)
-
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def check_auth(request):
+@transaction.atomic
+def decide_letter(user, message_id, decision):
+    letters = messages_with_people().filter(
+        pk=message_id, receiver=user, message_type=Message.LETTER, sender__isnull=False,
+    )
+    letters.filter(status__in=(Message.PENDING, decision)).update(status=decision, is_read=True)
+    letter = get_object_or_404(letters)
+    if letter.status != decision:
+        return Response({"error": "This letter has already been answered."}, status=409)
+    Notification.objects.filter(message=letter, user=user, is_read=False).update(is_read=True)
+    if decision == Message.DECLINED:
+        return Response({"status": "message declined"})
+    AcceptedUser.objects.get_or_create(user=user, accepted_user=letter.sender)
+    AcceptedUser.objects.get_or_create(user=letter.sender, accepted_user=user)
     return Response({
-        'is_authenticated': True,
-        'username': request.user.username,
-        'user_id': request.user.id
+        "status": "message accepted", "message_id": letter.pk,
+        "sender_username": letter.sender.username, "sender": letter.sender_id,
+        "content": letter.content, "timestamp": letter.timestamp,
     })
 
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_message_thread(request, message_id):
-    try:
-        original_message = Message.objects.get(id=message_id)
-        
-        if request.user not in [original_message.sender, original_message.receiver]:
-            return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
-        
-        thread_messages = Message.objects.filter(
-            Q(sender=original_message.sender, receiver=original_message.receiver) |
-            Q(sender=original_message.receiver, receiver=original_message.sender)
-        ).order_by('timestamp')
-        
-        messages_data = []
-        for msg in thread_messages:
-            messages_data.append({
-                'id': msg.id,
-                'content': msg.content,
-                'timestamp': msg.timestamp,
-                'is_sent': msg.sender == request.user
-            })
-        
-        return Response(messages_data)
-    except Message.DoesNotExist:
-        return Response({'error': 'Message not found'}, status=status.HTTP_404_NOT_FOUND)
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def send_message(request):
-    try:
-        thread_id = request.data.get('thread_id')
-        content = request.data.get('content')
-        
-        if not content:
-            return Response({'error': 'Message content is required'}, status=status.HTTP_400_BAD_REQUEST)
-        
-        original_message = Message.objects.get(id=thread_id)
-        receiver = original_message.sender if request.user == original_message.receiver else original_message.receiver
-        
-        message = Message.objects.create(
-            sender=request.user,
-            receiver=receiver,
-            content=content,
-            status=Message.ACCEPTED
-        )
-        
-        return Response({
-            'status': 'message sent',
-            'message_id': message.id
-        })
-    except Message.DoesNotExist:
-        return Response({'error': 'Thread not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
+@api_view(["POST"])
+def accept_message(request, message_id):
+    return decide_letter(request.user, message_id, Message.ACCEPTED)
 
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_notifications(request):
-    notifications = Notification.objects.filter(
-        user=request.user,
-        is_read=False
-    ).select_related('message', 'message__sender')
-    
+
+@api_view(["POST"])
+def decline_message(request, message_id):
+    return decide_letter(request.user, message_id, Message.DECLINED)
+
+
+@api_view(["POST"])
+def respond_to_message(request, message_id):
+    letter = get_object_or_404(
+        Message, pk=message_id, receiver=request.user,
+        status=Message.ACCEPTED, message_type=Message.LETTER,
+    )
+    letter.response = message_text(form_data(request).get("response"))
+    letter.save(update_fields=["response"])
+    return Response({"status": "response sent"})
+
+
+@api_view(["GET"])
+def get_accepted_messages(request):
+    rows = messages_with_people().filter(
+        Q(sender=request.user) | Q(receiver=request.user), status=Message.ACCEPTED,
+    ).order_by("-timestamp", "-pk")[:20]
     return Response([{
-        'id': notification.id,
-        'message_id': notification.message.id,
-        'content': notification.message.content,
-        'sender': notification.message.sender.username,
-        'created_at': notification.created_at
-    } for notification in notifications])
+        "id": row.pk, "content": row.content, "timestamp": row.timestamp,
+        "sender": row.sender_id, "receiver": row.receiver_id,
+        "sender_username": row.sender.username if row.sender else None,
+        "receiver_username": row.receiver.username if row.receiver else None,
+        "is_sent": row.sender_id == request.user.pk,
+    } for row in rows])
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
+
+@ensure_csrf_cookie
+def letter_view(request):
+    return render(request, "send/letter.html")
+
+
+@login_required
+@ensure_csrf_cookie
+def inbox_view(request):
+    return render(request, "send/inbox.html")
+
+
+@login_required
+@ensure_csrf_cookie
+def notifications_view(request):
+    return render(request, "send/notifications.html")
+
+
+@api_view(["GET"])
+def get_users(request):
+    users = contacts_for(request.user).order_by("username", "pk")
+    return Response(UserSerializer(users, many=True).data)
+
+
+@api_view(["GET"])
+def get_all_users(request):
+    users = User.objects.filter(is_active=True).exclude(pk=request.user.pk).order_by("username")
+    return Response(UserSerializer(users, many=True).data)
+
+
+@api_view(["GET"])
+def check_auth(request):
+    return Response({"is_authenticated": True, "username": request.user.username, "user_id": request.user.pk})
+
+
+@api_view(["GET"])
+def get_message_thread(request, message_id):
+    original = get_object_or_404(
+        Message, Q(sender=request.user) | Q(receiver=request.user), pk=message_id,
+    )
+    rows = Message.objects.filter(between(original.sender_id, original.receiver_id))
+    # Legacy messages may reference a removed or unassigned correspondent.
+    if original.sender_id is None or original.receiver_id is None:
+        rows = rows.filter(pk=original.pk)
+    return Response([{
+        "id": row.pk, "content": row.content, "timestamp": row.timestamp,
+        "is_sent": row.sender_id == request.user.pk,
+    } for row in rows.order_by("timestamp", "pk")])
+
+
+def integer_id(value, minimum=1):
+    return serializers.IntegerField(min_value=minimum, max_value=2**63 - 1).run_validation(value)
+
+
+@api_view(["POST"])
+def send_message(request):
+    data = form_data(request)
+    original = get_object_or_404(
+        messages_with_people(), Q(sender=request.user) | Q(receiver=request.user),
+        pk=integer_id(data.get("thread_id")),
+    )
+    receiver = original.sender if original.receiver_id == request.user.pk else original.receiver
+    if receiver is None:
+        return Response({"error": "This conversation is unavailable."}, status=400)
+    message = send_chat(request.user, receiver, data.get("content"))
+    return Response({"status": "message sent", "message_id": message.pk})
+
+
+@api_view(["POST"])
+def send_chat_message(request):
+    data = form_data(request)
+    receiver = get_object_or_404(User, pk=integer_id(data.get("receiver_id")))
+    message = send_chat(request.user, receiver, data.get("content"))
+    return Response(outgoing_data(message))
+
+
+@api_view(["GET"])
+def get_chatlog_with_user(request, username):
+    partner = get_object_or_404(contacts_for(request.user), username=username)
+    rows = messages_with_people().filter(between(request.user, partner))
+    if "after_id" in request.query_params:
+        rows = rows.filter(pk__gt=integer_id(request.query_params["after_id"], minimum=0))
+    if request.query_params.get("include_letter") == "1":
+        rows = rows.filter(
+            Q(message_type=Message.CHAT) | Q(message_type=Message.LETTER, status=Message.ACCEPTED)
+        )
+    else:
+        rows = rows.filter(message_type=Message.CHAT)
+    return Response([{
+        "id": row.pk, "content": row.content, "timestamp": row.timestamp,
+        "sender": row.sender.username, "receiver": row.receiver.username,
+        "is_sent": row.sender_id == request.user.pk, "message_type": row.message_type,
+    } for row in rows.order_by("timestamp", "pk")])
+
+
+@api_view(["GET"])
+def get_unread_chat_senders(request):
+    senders = Message.objects.filter(
+        receiver=request.user, is_read=False, message_type=Message.CHAT,
+        sender__in=contacts_for(request.user),
+    ).order_by("sender__username").values_list("sender__username", flat=True).distinct()
+    return Response({"unread_senders": list(senders)})
+
+
+@api_view(["POST"])
+def mark_chat_with_user_read(request, username):
+    data = form_data(request)
+    sender = get_object_or_404(contacts_for(request.user), username=username)
+    unread = Message.objects.filter(
+        sender=sender, receiver=request.user, is_read=False, message_type=Message.CHAT,
+    )
+    if "through_id" in data:
+        unread = unread.filter(pk__lte=integer_id(data["through_id"]))
+    unread.update(is_read=True)
+    return Response({"status": "success"})
+
+
+@api_view(["GET"])
+def get_notifications(request):
+    rows = Notification.objects.filter(user=request.user, is_read=False).select_related("message__sender")
+    return Response([{
+        "id": row.pk, "message_id": row.message_id, "content": row.message.content,
+        "sender": row.message.sender.username if row.message.sender else None,
+        "created_at": row.created_at,
+    } for row in rows])
+
+
+@api_view(["POST"])
 def mark_notification_read(request, notification_id):
-    notification = get_object_or_404(Notification, id=notification_id, user=request.user)
+    notification = get_object_or_404(Notification, pk=notification_id, user=request.user)
     notification.is_read = True
-    notification.save()
-    return Response({'status': 'success'})
+    notification.save(update_fields=["is_read"])
+    return Response({"status": "success"})
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
+
+@api_view(["POST"])
 def mark_all_notifications_read(request):
     Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
-    return Response({'status': 'success'})
-
-def notifications_view(request):
-    return render(request, 'send/notifications.html')
-
-def inbox_view(request):
-    return render(request, 'send/inbox.html')
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def send_chat_message(request):
-    content = request.data.get('content')
-    receiver_id = request.data.get('receiver_id')
-    if not content or not receiver_id:
-        return Response({'error': 'Content and receiver_id are required'}, status=400)
-    receiver = get_object_or_404(User, id=receiver_id)
-    message = Message.objects.create(
-        sender=request.user,
-        receiver=receiver,
-        content=content,
-        status=Message.ACCEPTED,  # Chat messages are automatically accepted
-        message_type=Message.CHAT
-    )
-    return Response({
-        'id': message.id,
-        'content': message.content,
-        'sender': message.sender.username,
-        'receiver': message.receiver.username,
-        'timestamp': message.timestamp,
-        'status': message.status,
-        'message_type': message.message_type
-    })
-
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_chatlog_with_user(request, username):
-    try:
-        other_user = User.objects.get(username=username)
-        messages = Message.objects.filter(
-            (
-                Q(sender=request.user, receiver=other_user) |
-                Q(sender=other_user, receiver=request.user)
-            ),
-            message_type=Message.CHAT  # Only get chat messages
-        ).select_related('sender', 'receiver').order_by('timestamp')
-        messages_data = []
-        for msg in messages:
-            messages_data.append({
-                'id': msg.id,
-                'content': msg.content,
-                'timestamp': msg.timestamp,
-                'sender': msg.sender.username,
-                'receiver': msg.receiver.username,
-                'is_sent': msg.sender == request.user
-            })
-        return Response(messages_data)
-    except User.DoesNotExist:
-        return Response({'error': 'User not found'}, status=404)
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def send_new_message(request):
-    content = request.data.get('content')
-    if not content:
-        return Response({'error': 'Content is required'}, status=400)
-    sender = request.user
-    # Get all users who are already accepted with the sender (in either direction)
-    accepted_user_ids = set(
-        list(AcceptedUser.objects.filter(user=sender).values_list('accepted_user', flat=True)) +
-        list(AcceptedUser.objects.filter(accepted_user=sender).values_list('user', flat=True))
-    )
-    # Exclude the sender and already accepted users
-    eligible_users = User.objects.exclude(id__in=accepted_user_ids.union({sender.id}))
-    if not eligible_users.exists():
-        return Response({'error': 'No eligible users to send a letter to.'}, status=400)
-    receiver = random.choice(list(eligible_users))
-    message = Message.objects.create(
-        sender=sender,
-        receiver=receiver,
-        content=content,
-        status=Message.PENDING,
-        message_type=Message.LETTER  # Explicitly set as letter
-    )
-    return Response({
-        'id': message.id,
-        'content': message.content,
-        'sender': message.sender.username,
-        'receiver': message.receiver.username,
-        'timestamp': message.timestamp,
-        'status': message.status,
-        'message_type': message.message_type
-    })
-
-def register_view(request):
-    if request.method == 'POST':
-        username = request.POST.get('username')
-        password1 = request.POST.get('password1')
-        password2 = request.POST.get('password2')
-        password3 = request.POST.get('password3')
-        
-        # Check if passwords match
-        if password1 != password2 or password2 != password3:
-            messages.error(request, 'Passwords do not match!')
-            return render(request, 'send/register.html')
-        
-        # Check if username already exists
-        if User.objects.filter(username=username).exists():
-            messages.error(request, 'Username already exists!')
-            return render(request, 'send/register.html')
-        
-        # Create the user
-        try:
-            user = User.objects.create_user(username=username, password=password1)
-            login(request, user)
-            return redirect('inbox')  # Redirect to inbox after successful registration
-        except Exception as e:
-            messages.error(request, f'Error creating user: {str(e)}')
-            return render(request, 'send/register.html')
-    
-    return render(request, 'send/register.html')
-
-@api_view(['GET'])
-@permission_classes([permissions.IsAuthenticated])
-def get_unread_chat_senders(request):
-    # Get all users who have sent unread chat messages to the current user
-    unread_senders = (
-        Message.objects.filter(
-            receiver=request.user,
-            is_read=False,
-            message_type=Message.CHAT
-        )
-        .values_list('sender__username', flat=True)
-        .distinct()
-    )
-    return Response({'unread_senders': list(unread_senders)})
-
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def mark_chat_with_user_read(request, username):
-    # Mark all chat messages from the given user to the current user as read
-    try:
-        sender = User.objects.get(username=username)
-    except User.DoesNotExist:
-        return Response({'error': 'User not found'}, status=404)
-    Message.objects.filter(
-        sender=sender,
-        receiver=request.user,
-        is_read=False,
-        message_type=Message.CHAT
-    ).update(is_read=True)
-    return Response({'status': 'success'})
+    return Response({"status": "success"})
